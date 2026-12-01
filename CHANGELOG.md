@@ -2,9 +2,9 @@
 
 All notable changes to this project will be documented here.
 
-The latest stable release is `v0.16.0`. Changes that have not yet been released are grouped under `Unreleased`.
+The latest stable release is `v0.17.0`. Changes that have not yet been released are grouped under `Unreleased`.
 
-## Unreleased
+## 0.17.0 - 2026-12-01
 
 - Redesign the whole interface on a new design system: calmer dark surfaces with hairline borders, one teal accent for actions, self-hosted Inter and Inter Tight fonts with tabular figures, a slimmer navigation bar, a brief launch splash in place of the boot animation, and restyled modals, flyouts, forms and toasts.
 - Dashboard: lead with net worth and a new net worth chart on a fitted scale, add Allocation, What moved and compact FIRE panels, and show holdings as collapsible groups with archive moved into a ⋯ menu and a loan-to-value bar for property.
@@ -125,7 +125,7 @@ The latest stable release is `v0.16.0`. Changes that have not yet been released 
 - Add in-app version display, bundled release notes, and an informational update checker.
 - Publish versioned API and web images through the public release workflow.
 
-## Unreleased
+## 0.17.0 - 2026-12-01
 
 - Continue improving public application reliability, accessibility, and release automation.
 - Maintain the public release policy, version-aligned UI metadata, release notes, release checks, and application SBOMs; tagged Docker images are published to GHCR while deployment data remains local.
