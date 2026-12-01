@@ -9,10 +9,11 @@ import {
     syncAggregatePeriodPickers
 } from '../components/PeriodPicker.js';
 import { applyAggregatePeriodSelection } from '../utils/aggregatePeriodPreference.js';
-import { chartDataRows, renderAccessibleChartData } from '../components/AccessibleChartData.js';
+import { renderAccessibleChartData } from '../components/AccessibleChartData.js';
 import { normalizeTimelineEntries } from '../components/TimelineModel.js';
 import { compactCurrencyFormatter, currencyFormatter, percentFormatter } from '../utils/formatters.js';
 import { escapeHtml, safeCssColor } from '../utils/html.js';
+import { chartTheme, fallbackSeriesColor, themedScale, themedTooltip } from '../utils/chartTheme.js';
 
 let historyChartInstances = [];
 let historySnapshot = null;
@@ -126,11 +127,11 @@ export function buildHistorySnapshot(results) {
     const categoryDefinitions = results.length > 0
         ? results.map(result => result.cat)
         : store.state.CATEGORIES;
-    const categoryDatasets = categoryDefinitions.map(cat => ({
+    const categoryDatasets = categoryDefinitions.map((cat, index) => ({
         id: cat.Id,
         label: cat.Label,
-        borderColor: safeCssColor(cat.Color, '#06b6d4'),
-        backgroundColor: hexToRgba(safeCssColor(cat.Color, '#06b6d4'), 0.16),
+        borderColor: safeCssColor(cat.Color, fallbackSeriesColor(index)),
+        backgroundColor: hexToRgba(safeCssColor(cat.Color, fallbackSeriesColor(index)), 0.16),
         dataMap: new Map(),
         fullData: [],
         lastRecordedValue: null,
@@ -232,6 +233,7 @@ function renderHistoryView() {
 
     historyPageState = PAGE_STATUS.READY;
     updateHistorySummary(visible);
+    renderHistoryFinding(visible);
     const grid = document.getElementById('history-grid');
     if (grid) grid.innerHTML = '';
     renderNetWorthChart(visible);
@@ -347,37 +349,89 @@ function renderHistoryPageState() {
     if (errorState) errorState.hidden = historyPageState !== PAGE_STATUS.ERROR;
 }
 
+// Draws "High" and "Low" beside the extreme points of the net worth line.
+const historyExtremaPlugin = {
+    id: 'historyExtrema',
+    afterDatasetsDraw(chart, _args, options) {
+        const meta = chart.getDatasetMeta?.(0);
+        if (!meta?.data?.length || !options || options.high === options.low) return;
+        const { ctx, chartArea } = chart;
+        ctx.save();
+        ctx.font = `500 12px ${chartTheme.fontFamily}`;
+        ctx.fillStyle = chartTheme.muted;
+        ctx.textAlign = 'center';
+        [['High', options.high, true], ['Low', options.low, false]].forEach(([label, index, above]) => {
+            const point = meta.data[index];
+            if (!point) return;
+            const x = Math.min(Math.max(point.x, chartArea.left + 18), chartArea.right - 18);
+            ctx.textBaseline = above ? 'bottom' : 'top';
+            ctx.fillText(label, x, above ? point.y - 8 : point.y + 8);
+        });
+        ctx.restore();
+    }
+};
+
+function getExtremaIndices(data) {
+    let high = -1;
+    let low = -1;
+    data.forEach((value, index) => {
+        if (typeof value !== 'number' || !Number.isFinite(value)) return;
+        if (high < 0 || value > data[high]) high = index;
+        if (low < 0 || value < data[low]) low = index;
+    });
+    return { high, low };
+}
+
+function formatAxisMoney(value, span) {
+    if (window.isObfuscated) return '£***';
+    if (Math.abs(value) >= 1000 && span < 20000) {
+        return `£${(value / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })}k`;
+    }
+    return compactCurrencyFormatter.format(value);
+}
+
 function renderNetWorthChart(visible) {
     const canvas = document.getElementById('netWorthChart');
     if (!canvas) return;
 
-    const importantIndices = getImportantPointIndices(visible.totalData);
+    const extrema = getExtremaIndices(visible.totalData);
     const trendData = getTrendData(visible.totalData);
-    const netWorthChart = new Chart(canvas.getContext('2d'), {
+    const numericTotals = visible.totalData.filter(value => Number.isFinite(value));
+    const span = numericTotals.length ? Math.max(...numericTotals) - Math.min(...numericTotals) : 0;
+    const isExtreme = index => index === extrema.high || index === extrema.low;
+    const context = canvas.getContext('2d');
+    let fill = chartTheme.accentFill;
+    if (context?.createLinearGradient && canvas.clientHeight) {
+        fill = context.createLinearGradient(0, 0, 0, canvas.clientHeight);
+        fill.addColorStop(0, 'rgba(79, 209, 197, 0.26)');
+        fill.addColorStop(1, 'rgba(79, 209, 197, 0)');
+    }
+
+    const netWorthChart = new Chart(context, {
         type: 'line',
         data: {
             labels: visible.dates,
             datasets: [
                 {
-                    label: 'Total net worth',
+                    label: 'Net worth',
                     data: visible.totalData,
-                    borderColor: '#dbeafe',
-                    backgroundColor: 'rgba(103, 232, 249, 0.10)',
+                    borderColor: chartTheme.accent,
+                    backgroundColor: fill,
                     fill: true,
-                    tension: 0.18,
-                    borderWidth: 2.5,
-                    pointRadius: context => importantIndices.has(context.dataIndex) ? 3.5 : 0,
+                    tension: 0.2,
+                    borderWidth: 2.25,
+                    pointRadius: ctx => isExtreme(ctx.dataIndex) ? 3.5 : 0,
                     pointHoverRadius: 5,
-                    pointBackgroundColor: '#0f172a',
-                    pointBorderColor: '#e0f2fe',
-                    pointBorderWidth: 2
+                    pointBackgroundColor: ctx => isExtreme(ctx.dataIndex) ? chartTheme.bg : chartTheme.accent,
+                    pointBorderColor: ctx => isExtreme(ctx.dataIndex) ? chartTheme.ink : chartTheme.bg,
+                    pointBorderWidth: ctx => isExtreme(ctx.dataIndex) ? 1.5 : 2
                 },
                 {
-                    label: 'Start to latest trend',
+                    label: 'Start-to-latest trend',
                     data: trendData,
-                    borderColor: '#22d3ee',
+                    borderColor: chartTheme.muted,
                     borderWidth: 1.5,
-                    borderDash: [6, 6],
+                    borderDash: [5, 5],
                     tension: 0,
                     fill: false,
                     pointRadius: 0,
@@ -386,73 +440,98 @@ function renderNetWorthChart(visible) {
                 }
             ]
         },
+        plugins: [historyExtremaPlugin],
         options: {
             responsive: true,
             maintainAspectRatio: false,
             interaction: { mode: 'index', intersect: false },
-            animation: { duration: 450, easing: 'easeOutQuart' },
+            animation: { duration: 350, easing: 'easeOutQuart' },
+            layout: { padding: { top: 18, bottom: 4 } },
             plugins: {
                 legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#111c31',
-                    titleColor: '#94a3b8',
-                    bodyColor: '#f8fafc',
-                    borderColor: 'rgba(148, 163, 184, 0.18)',
-                    borderWidth: 1,
-                    padding: 12,
+                historyExtrema: extrema,
+                tooltip: themedTooltip({
                     displayColors: false,
+                    filter: item => item.datasetIndex === 0,
                     callbacks: {
                         title: contexts => formatFullDate(visible.dates[contexts[0]?.dataIndex]),
-                        label: context => {
-                            if (window.isObfuscated) return context.datasetIndex === 1 ? 'Trend: £***' : 'Net worth: £***';
-                            const label = context.datasetIndex === 1 ? 'Trend' : 'Net worth';
-                            return `${label}: ${currencyFormatter.format(context.parsed.y)}`;
+                        label: item => `Net worth: ${window.isObfuscated ? '£***' : currencyFormatter.format(item.parsed.y)}`,
+                        afterBody: contexts => {
+                            const index = contexts[0]?.dataIndex;
+                            if (index === undefined) return [];
+                            return visible.categories
+                                .filter(category => Number.isFinite(category.data[index]))
+                                .map(category => `${category.label}: ${window.isObfuscated ? '£***' : currencyFormatter.format(category.data[index])}`);
                         },
-                        afterLabel: context => {
-                            if (context.datasetIndex !== 0 || window.isObfuscated) return '';
-                            const index = context.dataIndex;
-                            if (index === 0) return 'Start of selected range';
-                            const change = visible.totalData[index] - visible.totalData[index - 1];
-                            return `Daily change: ${formatSignedMoney(change)}`;
+                        footer: contexts => {
+                            const index = contexts[0]?.dataIndex;
+                            if (!index || window.isObfuscated) return index === 0 ? 'Start of selected range' : '';
+                            return `vs previous point: ${formatSignedMoney(visible.totalData[index] - visible.totalData[index - 1])}`;
                         }
                     }
-                }
+                })
             },
             scales: {
-                x: {
-                    grid: { color: 'rgba(148, 163, 184, 0.07)', drawBorder: false },
-                    border: { display: false },
+                x: themedScale({
+                    grid: { display: false },
                     ticks: {
-                        color: '#8190a8',
-                        maxTicksLimit: 9,
+                        color: chartTheme.faint,
+                        maxTicksLimit: 8,
                         maxRotation: 0,
                         padding: 8,
+                        font: { family: chartTheme.fontFamily, size: 12 },
                         callback: historyTickCallback
                     }
-                },
-                y: {
-                    grace: '8%',
-                    grid: { color: 'rgba(148, 163, 184, 0.08)', drawBorder: false },
-                    border: { display: false },
+                }),
+                y: themedScale({
+                    grace: '12%',
                     ticks: {
-                        color: '#8190a8',
+                        color: chartTheme.faint,
                         maxTicksLimit: 6,
                         padding: 8,
-                        callback: value => window.isObfuscated ? '£***' : compactCurrencyFormatter.format(value)
+                        font: { family: chartTheme.fontFamily, size: 12 },
+                        callback: value => formatAxisMoney(value, span)
                     }
-                }
+                })
             }
         }
     });
     historyChartInstances.push(netWorthChart);
+    renderHistoryDataTable(visible);
+}
+
+// One accessible table for the whole page: net worth, its change, and every
+// visible category, newest first.
+function renderHistoryDataTable(visible) {
+    const headers = [
+        { key: 'date', label: 'Date' },
+        { key: 'value', label: 'Net worth' },
+        { key: 'change', label: 'Change' },
+        ...visible.categories.map((category, index) => ({ key: `category-${index}`, label: category.label }))
+    ];
+    const rows = visible.dates.map((date, index) => {
+        const row = {
+            date,
+            value: visible.totalData[index],
+            change: index > 0 ? visible.totalData[index] - visible.totalData[index - 1] : null
+        };
+        visible.categories.forEach((category, categoryIndex) => {
+            row[`category-${categoryIndex}`] = category.data[index];
+        });
+        return row;
+    }).reverse();
+
     renderAccessibleChartData(document.getElementById('history-chart-data'), {
-        summary: 'View net worth data',
-        caption: 'The same values shown in the net worth chart for the selected range.',
-        headers: [{ key: 'date', label: 'Date' }, { key: 'value', label: 'Net worth' }],
-        rows: chartDataRows(visible.dates, visible.totalData, 'date', 'value'),
-        formatCell: (row, key) => key === 'date'
-            ? formatFullDate(row.date)
-            : (window.isObfuscated ? '£***' : currencyFormatter.format(row.value))
+        summary: 'View net worth data as a table',
+        caption: 'The values behind the charts for the selected range, newest first.',
+        headers,
+        rows,
+        formatCell: (row, key) => {
+            if (key === 'date') return formatFullDate(row.date);
+            if (window.isObfuscated) return row[key] === null || row[key] === undefined ? '—' : '£***';
+            if (key === 'change') return row.change === null ? '—' : formatSignedMoney(row.change);
+            return formatMoney(Number.isFinite(row[key]) ? row[key] : null);
+        }
     });
 }
 
@@ -460,36 +539,42 @@ function renderCategoryCharts(visible) {
     const grid = document.getElementById('history-grid');
     if (!grid) return;
 
+    const total = getLastNumber(visible.totalData) || 0;
     visible.categories.forEach((dataset, index) => {
         const latest = getLastNumber(dataset.data);
         const first = getFirstNumber(dataset.data);
         const change = latest !== null && first !== null ? latest - first : null;
         const displayChange = change !== null && shouldIncludeHistoryValue(change) ? change : null;
-        const total = visible.totalData[visible.totalData.length - 1] || 0;
         const share = latest !== null && total > 0 ? latest / total : null;
-        const accent = safeCssColor(dataset.borderColor, '#06b6d4');
+        const accent = safeCssColor(dataset.borderColor, fallbackSeriesColor(index));
+        const numbers = dataset.data.filter(value => Number.isFinite(value));
+        const high = numbers.length ? Math.max(...numbers) : null;
+        const low = numbers.length ? Math.min(...numbers) : null;
+        const direction = displayChange === null || displayChange === 0 ? '' : displayChange < 0 ? 'ww-down' : 'ww-up';
 
-        const card = document.createElement('div');
-        card.className = 'card glass-panel history-chart-card';
+        const card = document.createElement('article');
+        card.className = 'history-category-card';
         card.innerHTML = `
             <div class="history-card-header" style="--history-accent: ${accent}">
-                <div class="history-card-title">
+                <h3 class="history-card-title">
                     <span class="history-card-dot" aria-hidden="true"></span>
-                    <h4>${escapeHtml(dataset.label)}</h4>
-                </div>
-                <span class="history-card-share obfuscate-val">${formatShare(share)}</span>
+                    <span>${escapeHtml(dataset.label)}</span>
+                </h3>
+                <span class="history-card-share ww-num obfuscate-val">${formatShare(share)} of total</span>
             </div>
-            <div class="history-card-value obfuscate-val">${formatMoney(latest)}</div>
-            <div class="history-card-meta ${displayChange !== null && displayChange < 0 ? 'negative' : ''}">
-                <span><span class="obfuscate-val">${formatSignedMoney(displayChange)}</span> over range</span>
+            <div class="history-card-value ww-num obfuscate-val">${formatMoney(latest)}</div>
+            <div class="history-card-meta ww-num ${direction}">
+                <span class="obfuscate-val">${formatSignedMoney(displayChange)}</span>
+                <span aria-hidden="true">·</span>
                 <span class="obfuscate-val">${formatPercentChange(displayChange, first)}</span>
             </div>
             <div class="history-canvas-container">
                 <canvas id="historyChart-${index}" role="img" aria-label="${escapeHtml(dataset.label)} value over the selected range"></canvas>
             </div>
-            <details class="chart-data-alternative" data-history-chart-data>
-                <summary>View ${escapeHtml(dataset.label)} data</summary>
-            </details>
+            <div class="history-card-range ww-num">
+                <span>High <b class="obfuscate-val">${formatMoney(high)}</b></span>
+                <span>Low <b class="obfuscate-val">${formatMoney(low)}</b></span>
+            </div>
         `;
         grid.appendChild(card);
 
@@ -504,11 +589,12 @@ function renderCategoryCharts(visible) {
                     label: dataset.label,
                     data: dataset.data,
                     borderColor: accent,
-                    backgroundColor: dataset.backgroundColor,
-                    fill: true,
-                    tension: 0.18,
+                    fill: false,
+                    tension: 0.2,
                     borderWidth: 2,
-                    pointRadius: 0,
+                    pointRadius: ctx => ctx.dataIndex === dataset.data.length - 1 ? 3 : 0,
+                    pointBackgroundColor: accent,
+                    pointBorderWidth: 0,
                     pointHoverRadius: 4,
                     spanGaps: true
                 }]
@@ -516,49 +602,26 @@ function renderCategoryCharts(visible) {
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                animation: { duration: 350, easing: 'easeOutQuart' },
+                animation: { duration: 300, easing: 'easeOutQuart' },
                 interaction: { mode: 'index', intersect: false },
+                layout: { padding: { top: 4, bottom: 4 } },
                 plugins: {
                     legend: { display: false },
-                    tooltip: {
-                        backgroundColor: '#111c31',
-                        titleColor: '#94a3b8',
-                        bodyColor: accent,
-                        borderColor: 'rgba(148, 163, 184, 0.18)',
-                        borderWidth: 1,
-                        padding: 9,
+                    tooltip: themedTooltip({
                         displayColors: false,
                         callbacks: {
                             title: contexts => formatFullDate(visible.dates[contexts[0]?.dataIndex]),
-                            label: context => window.isObfuscated ? '£***' : currencyFormatter.format(context.parsed.y)
+                            label: item => window.isObfuscated ? '£***' : currencyFormatter.format(item.parsed.y)
                         }
-                    }
+                    })
                 },
                 scales: {
                     x: { display: false },
-                    y: {
-                        grace: '10%',
-                        grid: { color: 'rgba(148, 163, 184, 0.07)', drawBorder: false },
-                        border: { display: false },
-                        ticks: {
-                            color: '#8190a8',
-                            maxTicksLimit: 4,
-                            padding: 6,
-                            callback: value => window.isObfuscated ? '£***' : compactCurrencyFormatter.format(value)
-                        }
-                    }
+                    y: { display: false, grace: '8%' }
                 }
             }
         });
         historyChartInstances.push(catChart);
-        renderAccessibleChartData(card.querySelector?.('[data-history-chart-data]'), {
-            summary: `View ${dataset.label} data`,
-            headers: [{ key: 'date', label: 'Date' }, { key: 'value', label: dataset.label }],
-            rows: chartDataRows(visible.dates, dataset.data, 'date', 'value'),
-            formatCell: (row, key) => key === 'date'
-                ? formatFullDate(row.date)
-                : (window.isObfuscated ? '£***' : currencyFormatter.format(row.value))
-        });
     });
 }
 
@@ -566,22 +629,85 @@ function updateHistorySummary(visible) {
     const current = getLastNumber(visible.totalData);
     const first = getFirstNumber(visible.totalData);
     const change = current !== null && first !== null ? current - first : null;
-    const peak = visible.totalData.length ? Math.max(...visible.totalData) : null;
+    const { high, low } = getExtremaIndices(visible.totalData);
+    const firstIndex = visible.totalData.findIndex(value => Number.isFinite(value));
 
+    setText('history-start-value', formatMoney(first));
+    setText('history-start-date', firstIndex >= 0 ? formatFullDate(visible.dates[firstIndex]) : '—');
     setText('history-current-value', formatMoney(current));
-    setText('history-period-change', `${formatSignedMoney(change)} (${formatPercentChange(change, first)})`);
-    setText('history-peak-value', formatMoney(peak));
+    setText('history-latest-date', visible.dates.length ? formatFullDate(visible.dates.at(-1)) : 'Latest recorded value');
+    setText('history-period-change', formatSignedMoney(change));
+    setText('history-range-caption', formatPercentChange(change, first));
+    setText('history-peak-value', formatMoney(high >= 0 ? visible.totalData[high] : null));
+    setText('history-peak-date', high >= 0 ? formatFullDate(visible.dates[high]) : '—');
+    setText('history-low-value', formatMoney(low >= 0 ? visible.totalData[low] : null));
+    setText('history-low-date', low >= 0 ? formatFullDate(visible.dates[low]) : '—');
     setText('history-last-updated', formatLastUpdated());
-
-    const rangeLabel = visible.dates.length > 0
-        ? `${formatFullDate(visible.dates[0])} – ${formatFullDate(visible.dates[visible.dates.length - 1])}`
-        : 'No data available';
-    setText('history-range-caption', rangeLabel);
 
     const changeElement = document.getElementById('history-period-change');
     if (changeElement?.classList?.toggle) {
-        changeElement.classList.toggle('negative', change !== null && change < 0);
+        changeElement.classList.toggle('ww-down', change !== null && change < 0);
+        changeElement.classList.toggle('ww-up', change !== null && change > 0);
     }
+}
+
+const HISTORY_PERIOD_PHRASES = Object.freeze({
+    '1D': 'today',
+    '1W': 'over the past week',
+    '1M': 'over the past month',
+    '3M': 'over the past 3 months',
+    YTD: 'so far this year'
+});
+
+/**
+ * Builds the page title as a finding ("Net worth rose £4,029 over the past
+ * month") and a one-line explanation naming the biggest movers.
+ */
+export function buildHistoryFinding(visible, period = store.state.currentPeriod) {
+    const current = getLastNumber(visible.totalData);
+    const first = getFirstNumber(visible.totalData);
+    if (current === null || first === null) return { title: 'Net worth over time', amount: null, detail: '' };
+
+    const change = current - first;
+    const phrase = HISTORY_PERIOD_PHRASES[normalizePeriod(period)]
+        || (visible.dates.length ? `since ${formatFullDate(visible.dates[0])}` : '');
+    const verb = change > 0 ? 'rose' : change < 0 ? 'fell' : 'was unchanged';
+
+    const movers = visible.categories
+        .map(category => {
+            const latest = getLastNumber(category.data);
+            const start = getFirstNumber(category.data);
+            return { label: category.label, change: latest !== null && start !== null ? latest - start : 0 };
+        })
+        .filter(mover => mover.change !== 0)
+        .sort((left, right) => Math.abs(right.change) - Math.abs(left.change));
+    const leader = movers.find(mover => Math.sign(mover.change) === Math.sign(change));
+    const offset = movers.find(mover => Math.sign(mover.change) === -Math.sign(change));
+    let detail = '';
+    if (leader) {
+        detail = `${leader.label} led the ${change > 0 ? 'rise' : 'fall'}`;
+        if (offset) detail += `; ${offset.label} ${offset.change < 0 ? 'fell back' : 'gained'}`;
+        detail += '.';
+    }
+
+    return {
+        title: change === 0 ? `Net worth was unchanged ${phrase}` : `Net worth ${verb} {amount} ${phrase}`,
+        amount: change === 0 ? null : Math.abs(change),
+        direction: change > 0 ? 'up' : change < 0 ? 'down' : 'flat',
+        detail
+    };
+}
+
+function renderHistoryFinding(visible) {
+    const finding = buildHistoryFinding(visible);
+    const title = document.getElementById('history-finding');
+    if (title) {
+        const amountMarkup = finding.amount === null
+            ? ''
+            : `<span class="obfuscate-val ww-num">${escapeHtml(currencyFormatter.format(finding.amount))}</span>`;
+        title.innerHTML = escapeHtml(finding.title).replace('{amount}', amountMarkup);
+    }
+    setText('history-finding-detail', finding.detail);
 }
 
 function formatLastUpdated() {
@@ -605,11 +731,12 @@ function bindHistoryControls() {
         }
     });
 
-    const trendButton = document.getElementById('history-trend-toggle');
-    if (trendButton && typeof trendButton.addEventListener === 'function') {
-        trendButton.addEventListener('click', () => {
-            showHistoryTrend = !showHistoryTrend;
-            setHistoryTrendPreference(showHistoryTrend);
+    // The trend line is a labelled switch (a checkbox with role="switch").
+    const trendSwitch = document.getElementById('history-trend-toggle');
+    if (trendSwitch && typeof trendSwitch.addEventListener === 'function') {
+        trendSwitch.addEventListener('change', event => {
+            const checked = event?.currentTarget?.checked ?? trendSwitch.checked;
+            setHistoryTrendPreference(checked === true);
             renderHistoryView();
         });
     }
@@ -620,11 +747,10 @@ function bindHistoryControls() {
 function updateRangeButtonState() {
     syncAggregatePeriodPickers(store.state.currentPeriod);
 
-    const trendButton = document.getElementById('history-trend-toggle');
-    if (trendButton) {
-        trendButton.classList?.toggle?.('active', showHistoryTrend);
-        trendButton.setAttribute?.('aria-pressed', String(showHistoryTrend));
-        if ('textContent' in trendButton) trendButton.textContent = showHistoryTrend ? 'Hide trend' : 'Show trend';
+    const trendSwitch = document.getElementById('history-trend-toggle');
+    if (trendSwitch) {
+        trendSwitch.checked = showHistoryTrend;
+        trendSwitch.setAttribute?.('aria-checked', String(showHistoryTrend));
     }
 }
 
@@ -633,36 +759,6 @@ function syncHistoryLegend() {
     if (!trendKey) return;
     trendKey.hidden = !showHistoryTrend;
     trendKey.setAttribute?.('aria-hidden', String(!showHistoryTrend));
-}
-
-function getImportantPointIndices(data) {
-    const indices = new Set();
-    if (data.length === 0) return indices;
-
-    indices.add(0);
-    indices.add(data.length - 1);
-
-    let minIndex = 0;
-    let maxIndex = 0;
-    let largestMoveIndex = null;
-    let largestMove = -1;
-
-    data.forEach((value, index) => {
-        if (value < data[minIndex]) minIndex = index;
-        if (value > data[maxIndex]) maxIndex = index;
-        if (index > 0) {
-            const move = Math.abs(value - data[index - 1]);
-            if (move > largestMove) {
-                largestMove = move;
-                largestMoveIndex = index;
-            }
-        }
-    });
-
-    indices.add(minIndex);
-    indices.add(maxIndex);
-    if (largestMoveIndex !== null) indices.add(largestMoveIndex);
-    return indices;
 }
 
 function getTrendData(data) {

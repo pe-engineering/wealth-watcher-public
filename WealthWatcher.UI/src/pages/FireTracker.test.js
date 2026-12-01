@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { store } from '../store/store.js';
-import { getCurrentWindfallsAmount, renderFireView } from './FireTracker.js';
+import {
+    buildFireWhatIfSettings,
+    getCurrentWindfallsAmount,
+    isPropertyCategory,
+    renderFireView,
+    resetFireWhatIf,
+    setFireWhatIf
+} from './FireTracker.js';
 
 // Setup minimal DOM environment mock for testing renderFireView
 function setupMockDOM() {
@@ -198,4 +205,54 @@ test('FireTracker clears stale calculated content before rendering the no-data e
     assert.equal(elements['fire-progress-fill'].style.width, '0%');
     assert.equal(elements['fire-header'].hidden, true);
     assert.equal(elements['fire-dashboard'].hidden, true);
+});
+
+test('FireTracker what-if withdrawal rate changes the shown target but never the saved settings', () => {
+    const elements = setupMockDOM();
+    store.state.fireSettings = { targetIncome: 4000, swr: 4, includeStatePension: false, includedAssets: ['investments'] };
+    store.state.categories = { investments: 300000 };
+    try {
+        setFireWhatIf({ swr: 5 });
+        renderFireView();
+
+        assert.equal(elements['fire-target-display'].innerText, '£960,000.00');
+        assert.equal(elements['fire-swr-display'].innerText, '5.0%');
+        assert.equal(elements['fire-what-if-bar'].hidden, false);
+        // The settings form keeps the saved rate.
+        assert.equal(elements['fire-setting-swr'].value, 4);
+        assert.equal(store.state.fireSettings.swr, 4);
+
+        resetFireWhatIf();
+        renderFireView();
+        assert.equal(elements['fire-target-display'].innerText, '£1,200,000.00');
+        assert.equal(elements['fire-what-if-bar'].hidden, true);
+    } finally {
+        resetFireWhatIf();
+    }
+});
+
+test('FireTracker what-if can leave property out of FIRE assets', () => {
+    const definitions = [
+        { Id: 'investments', Label: 'Investments' },
+        { Id: 'property', Label: 'Property', AssetGroupCode: 'property' }
+    ];
+    const saved = { includedAssets: ['investments', 'property'] };
+    assert.deepEqual(buildFireWhatIfSettings(saved, { swr: null, excludeProperty: true }, definitions).includedAssets, ['investments']);
+    assert.deepEqual(buildFireWhatIfSettings(saved, { swr: null, excludeProperty: false }, definitions).includedAssets, ['investments', 'property']);
+    assert.equal(isPropertyCategory('home', { AssetGroupCode: 'property' }), true);
+    assert.equal(isPropertyCategory('investments', { AssetGroupCode: 'investments' }), false);
+
+    const elements = setupMockDOM();
+    store.state.CATEGORIES = definitions;
+    store.state.fireSettings = { targetIncome: 4000, swr: 4, includeStatePension: false, includedAssets: ['investments', 'property'] };
+    store.state.categories = { investments: 100000, property: 200000 };
+    try {
+        setFireWhatIf({ excludeProperty: true });
+        renderFireView();
+        assert.equal(elements['fire-current-assets'].innerText, '£100,000.00');
+        assert.deepEqual(store.state.fireSettings.includedAssets, ['investments', 'property']);
+    } finally {
+        resetFireWhatIf();
+        store.state.CATEGORIES = [];
+    }
 });

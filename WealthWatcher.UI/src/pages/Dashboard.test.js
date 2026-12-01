@@ -51,6 +51,11 @@ const elements = new Map();
 let periodButtons = [];
 const documentListeners = new Map();
 
+// The headline figure renders pence in a <small>, so read its text content.
+function figureText(id) {
+    return String(elements.get(id)?.innerHTML || '').replace(/<[^>]*>/g, '');
+}
+
 function getOrCreateElement(id, tagName = 'div') {
     if (!elements.has(id)) {
         elements.set(id, createElement(tagName));
@@ -176,8 +181,44 @@ const {
     formatDashboardTooltipTitle,
     getDashboardAssetName,
     getActiveUnclassifiedAssetCount,
-    renderUnclassifiedAssetBanner
+    renderUnclassifiedAssetBanner,
+    buildNetWorthSeries,
+    formatMoneyFigure,
+    formatRelativeSyncTime,
+    getDashboardPeriodPhrase
 } = await import('./Dashboard.js');
+
+test('net worth series carries each category forward across the shared timeline', () => {
+    const { series, rows } = buildNetWorthSeries([
+        { cat: { Id: 'cash', Label: 'Cash', Color: '#3a9fdc' }, data: { Data: [
+            { Time: '2026-01-01', Value: 100 },
+            { Time: '2026-01-03', Value: 120 }
+        ] } },
+        { cat: { Id: 'investments', Label: 'Investments', Color: 'not-a-colour' }, data: {
+            Data: [{ Time: '2026-01-02', Value: 50 }],
+            Current: { Time: '2026-01-04', Value: 60 }
+        } }
+    ]);
+
+    assert.deepEqual(series.map(item => item.label), ['Cash', 'Investments']);
+    assert.equal(series[1].color, '#4fd1c5', 'invalid colours fall back to the accent');
+    assert.deepEqual(rows.map(row => row.time), ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-04']);
+    // Investments starts on day 2; before that its first value is used, never zero.
+    assert.deepEqual(rows.map(row => row.total), [150, 150, 170, 180]);
+    assert.deepEqual(rows[3].values, [120, 60]);
+});
+
+test('dashboard headline helpers format figures, periods and sync times', () => {
+    assert.equal(formatMoneyFigure(472000), '£472,000<small>.00</small>');
+    assert.equal(getDashboardPeriodPhrase('1M'), 'this month');
+    assert.equal(getDashboardPeriodPhrase('1h'), 'today');
+    assert.equal(getDashboardPeriodPhrase('MAX'), 'all time');
+    const now = new Date('2026-12-01T12:00:00Z');
+    assert.equal(formatRelativeSyncTime(new Date('2026-12-01T11:58:00Z'), now), 'Synced 2 min ago');
+    assert.equal(formatRelativeSyncTime(new Date('2026-12-01T09:00:00Z'), now), 'Synced 3 hours ago');
+    assert.equal(formatRelativeSyncTime(new Date('2026-11-28T12:00:00Z'), now), 'Synced 3 days ago');
+    assert.equal(formatRelativeSyncTime(null, now), 'Never synced');
+});
 
 test('Day dashboard tooltip titles use a readable local hourly interval', () => {
     const title = formatDashboardTooltipTitle(
@@ -326,7 +367,7 @@ test('Dashboard escapes dynamic labels and rejects invalid card colors', async (
         assert.match(markup, /&lt;img src=x onerror=alert\(1\)&gt;/);
         assert.match(markup, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
         assert.doesNotMatch(markup, /<img|<script|javascript:|onmouseenter=|onmouseleave=/);
-        assert.equal(chartConfigurations.at(-1)?.data?.datasets?.[0]?.borderColor, '#06b6d4');
+        assert.equal(chartConfigurations.at(-1)?.data?.datasets?.[0]?.borderColor, '#4fd1c5');
     } finally {
         store.clearCache();
         store.state.CATEGORIES = originals.categories;
@@ -609,7 +650,7 @@ test('Dashboard breakdown filtering behavior based on hideZeroValues setting', a
         assert.ok(!liquidGridHtml.includes('Old Workplace Pension'), 'Old Workplace Pension (£0) should be hidden');
 
         assert.equal(elements.get('liquid-total').innerText, '£53,000.00', 'Unassigned total accurate');
-        assert.equal(elements.get('global-total').innerText, '£53,000.00', 'Global net worth total accurate');
+        assert.equal(figureText('global-total'), '£53,000.00', 'Global net worth total accurate');
     });
 });
 
@@ -865,7 +906,7 @@ test('Dashboard splits mixed AssetKind balances across each asset group', async 
 
         assert.equal(elements.get('liquid-total').innerText, '£120.00');
         assert.equal(elements.get('illiquid-total').innerText, '£180.00');
-        assert.equal(elements.get('global-total').innerText, '£300.00');
+        assert.equal(figureText('global-total'), '£300.00');
         assert.match(elements.get('liquid-grid').innerHTML, /ISA/);
         assert.doesNotMatch(elements.get('liquid-grid').innerHTML, /Pension portfolio/);
         assert.match(elements.get('illiquid-grid').innerHTML, /Pension portfolio/);
@@ -881,7 +922,7 @@ test('Dashboard splits mixed AssetKind balances across each asset group', async 
         await loadDashboard({ force: true });
         assert.equal(elements.get('liquid-total').innerText, '£130.00');
         assert.equal(elements.get('illiquid-total').innerText, '£220.00');
-        assert.equal(elements.get('global-total').innerText, '£350.00');
+        assert.equal(figureText('global-total'), '£350.00');
         assert.match(elements.get('liquid-grid').innerHTML, /card-value obfuscate-val">£130.00/);
         assert.match(elements.get('illiquid-grid').innerHTML, /card-value obfuscate-val">£220.00/);
     } finally {
@@ -1022,8 +1063,10 @@ test('Dashboard property card renders multiple properties with shared entry and 
         assert.ok(html.includes('Add entry'));
         assert.ok(html.includes('data-property-id="home-id"'));
         assert.ok(html.includes('data-dashboard-action="archive-property"'));
-        assert.match(html, /asset-archive-action icon-only property-archive-btn/);
-        assert.ok(html.includes('>&times;</button>'));
+        // Archive lives in each row's overflow menu rather than a bare × button.
+        assert.match(html, /class="ww-menu dash-row-menu"[\s\S]*asset-archive-action is-danger property-archive-btn/);
+        assert.match(html, /aria-label="More actions for Home"/);
+        assert.ok(!html.includes('>&times;</button>'));
         assert.ok(html.includes('£210.00'));
         assert.ok(html.includes('£300.00'));
         assert.ok(html.includes('£90.00'));
@@ -1070,12 +1113,13 @@ test('Day dashboard cards and totals use evening observations while charts retai
         };
         await loadDashboard({ force: true });
         await new Promise(resolve => setTimeout(resolve, 20));
-        assert.equal(elements.get('global-total').innerText, '£150.00');
+        assert.equal(figureText('global-total'), '£150.00');
         assert.equal(elements.get('liquid-total').innerText, '£150.00');
         const html = elements.get('liquid-grid').innerHTML;
         assert.match(html, /card-value obfuscate-val">£150.00/);
         assert.match(html, /breakdown-val[^>]*>£150.00/);
-        const chart = chartConfigurations.find(config => config.data.labels?.includes(history[1].Time));
+        const chart = chartConfigurations.find(config =>
+            config.data.datasets?.[0]?.label !== 'Net worth' && config.data.labels?.includes(history[1].Time));
         assert.deepEqual(chart.data.labels, history.map(point => point.Time));
         assert.deepEqual(chart.data.datasets[0].data, [100, 125]);
     } finally {

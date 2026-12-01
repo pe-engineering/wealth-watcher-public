@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#0b1018">
     <meta name="description" content="Private Wealth Watcher dashboard for tracking wealth, budgets, forecasts, and financial independence.">
     <meta name="robots" content="noindex, nofollow">
     <meta name="mobile-web-app-capable" content="yes">
@@ -15,15 +15,26 @@
     <link rel="manifest" href="./manifest.webmanifest">
     <link rel="apple-touch-icon" href="./icon-192.png">
     <link rel="icon" href="./icon.png" type="image/png">
-    <link rel="stylesheet" href="style.css?v=27">
+    <link rel="stylesheet" href="style.css?v=28">
+    <!-- Page layers of the v2 design system; each page owns its own sheet. -->
+    <link rel="stylesheet" href="src/styles/pages/components.css">
+    <link rel="stylesheet" href="src/styles/pages/dashboard.css">
+    <link rel="stylesheet" href="src/styles/pages/history.css">
+    <link rel="stylesheet" href="src/styles/pages/calendar.css">
+    <link rel="stylesheet" href="src/styles/pages/forecast.css">
+    <link rel="stylesheet" href="src/styles/pages/fire.css">
+    <link rel="stylesheet" href="src/styles/pages/budget.css">
+    <link rel="stylesheet" href="src/styles/pages/settings.css">
 </head>
 <body>
 
-    <div id="system-boot">
-        <div class="boot-title">WEALTH WATCHER</div>
+    <div id="system-boot" aria-hidden="true">
+        <div class="boot-title">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+            <span>Wealth Watcher</span>
+        </div>
         <div class="loader-content">
             <div class="progress-frame"><div class="progress-fill" id="boot-bar"></div></div>
-            <div class="boot-log" id="boot-log">> System init...<br></div>
         </div>
     </div>
 
@@ -120,49 +131,72 @@
 
     <main class="main-content">
         <div id="dashboard-view" class="view active">
-            <header>
-        <div class="header-left">
-            <h4>Wealth Watcher</h4>
-            <h3>Holistic Net Worth</h3>
+            <header class="dash-hero">
+        <div class="header-left dash-hero-figure">
+            <p class="ww-page-label dash-hero-label">Net worth</p>
             <div id="dashboard-header-skeleton" class="dashboard-header-skeleton" data-page-skeleton hidden aria-hidden="true">
                 <span class="skeleton skeleton-header-total"></span>
                 <span class="skeleton skeleton-header-delta"></span>
-                <span class="skeleton skeleton-header-line skeleton-header-line-wide"></span>
-                <span class="skeleton skeleton-header-line"></span>
             </div>
             <div id="dashboard-header-content" data-page-content>
-                <h1>
-                    <span id="global-total" class="obfuscate-val">£--</span>
-                    <span id="global-delta" class="global-delta obfuscate-val">--</span>
-                </h1>
-                <div id="ytd-scorecard" class="ytd-scorecard obfuscate-val"></div>
-                <div id="proportion-bar" class="proportion-bar"></div>
-                <div id="delta-explainer" class="delta-explainer"></div>
+                <h1 class="dash-total"><span id="global-total" class="ww-big obfuscate-val">£--</span></h1>
+                <div class="dash-deltas">
+                    <span class="ww-chip dash-delta-chip"><b id="global-delta" class="global-delta obfuscate-val">--</b><span id="global-delta-period">this month</span></span>
+                    <span id="ytd-scorecard" class="ww-chip ytd-scorecard obfuscate-val" hidden></span>
+                </div>
             </div>
         </div>
-        <div class="header-actions">
-            <div class="period-picker" id="period-picker" role="group" aria-label="Dashboard range">
-                <button class="period-btn" type="button" data-period="1D" aria-pressed="false">Day</button>
-                <button class="period-btn" type="button" data-period="1W" aria-pressed="false">Week</button>
-                <button class="period-btn active" type="button" data-period="1M" aria-pressed="true">Month</button>
-                <button class="period-btn" type="button" data-period="3M" aria-pressed="false">3 Months</button>
-                <button class="period-btn" type="button" data-period="YTD" title="Year To Date" aria-label="Year To Date" aria-pressed="false">YTD</button>
-                <button class="period-btn" type="button" data-period="MAX" aria-pressed="false">MAX</button>
+        <div class="header-actions dash-hero-actions">
+            <div class="dash-sync-row">
+                <span id="dashboard-sync-status" class="ww-fresh dash-sync-status" hidden></span>
+                <div class="action-group">
+                    <button class="action-btn icon-only" onclick="forceSync()" id="btn-force-sync" title="Sync now" aria-label="Force sync data">
+                        <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 4v5h-5"></path></svg>
+                    </button>
+                    <button class="action-btn icon-only" onclick="openAuditModal()" title="Sync audit log" aria-label="Open sync audit log">
+                        <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
+                    </button>
+                </div>
             </div>
-            <div class="action-group">
-                <button class="action-btn icon-only" onclick="forceSync()" id="btn-force-sync" title="Force Sync" aria-label="Force sync data">
-                    <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none"><path d="M23 4v6h-6"></path><path d="M1 20v-6h6"></path><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-                </button>
-                <button class="action-btn icon-only" onclick="openAuditModal()" title="Audit Log" aria-label="Open sync audit log">
-                    <svg viewBox="0 0 24 24" fill="currentColor" width="16" height="16"><path d="M13 3c-4.97 0-9 4.03-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42C8.27 19.99 10.51 21 13 21c4.97 0 9-4.03 9-9s-4.03-9-9-9zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>
-                </button>
+            <div class="period-picker" id="period-picker" role="group" aria-label="Dashboard range">
+                <button class="period-btn" type="button" data-period="1D" title="Day" aria-label="Day" aria-pressed="false">1D</button>
+                <button class="period-btn" type="button" data-period="1W" title="Week" aria-label="Week" aria-pressed="false">1W</button>
+                <button class="period-btn active" type="button" data-period="1M" title="Month" aria-label="Month" aria-pressed="true">1M</button>
+                <button class="period-btn" type="button" data-period="3M" title="3 Months" aria-label="3 Months" aria-pressed="false">3M</button>
+                <button class="period-btn" type="button" data-period="YTD" title="Year To Date" aria-label="Year To Date" aria-pressed="false">YTD</button>
+                <button class="period-btn" type="button" data-period="MAX" title="All time" aria-label="All time" aria-pressed="false">All</button>
             </div>
         </div>
     </header>
 
-    <section id="fire-status-dashboard-card" class="card glass-panel full-width-col fire-status-dashboard-card" hidden aria-live="polite"></section>
+    <section id="dashboard-trend" class="dash-trend" data-page-content aria-label="Net worth trend">
+        <div class="dash-trend-chart"><canvas id="net-worth-chart" role="img" aria-label="Net worth over the selected range"></canvas></div>
+        <details id="net-worth-chart-data" class="chart-data-alternative dash-trend-data"><summary>View net worth data</summary></details>
+    </section>
+
+    <div id="dashboard-insights" class="dash-insights" data-page-content>
+        <section class="ww-panel dash-allocation" aria-labelledby="dashboard-allocation-title">
+            <h2 class="ww-panel-title"><span id="dashboard-allocation-title">Allocation</span><a href="#dashboard-holdings" data-dashboard-action="jump-holdings">All holdings</a></h2>
+            <div id="proportion-bar" class="proportion-bar dash-alloc-bar"></div>
+            <div id="dashboard-allocation-rows" class="dash-alloc-rows"></div>
+        </section>
+        <section class="ww-panel dash-movers" aria-labelledby="dashboard-movers-title">
+            <h2 class="ww-panel-title"><span id="dashboard-movers-title">What moved this month</span></h2>
+            <div id="delta-explainer" class="delta-explainer dash-movers-list"></div>
+        </section>
+        <section id="fire-status-dashboard-card" class="ww-panel fire-status-dashboard-card" hidden aria-live="polite"></section>
+    </div>
+
+    <div id="dashboard-holdings" class="dash-ledger-head" data-page-content>
+        <h2 class="ww-section-title">Holdings</h2>
+        <button class="action-btn primary" type="button" data-dashboard-action="add-holding">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+            Add holding
+        </button>
+    </div>
 
     <div id="dashboard-skeleton" class="dashboard-skeleton" data-page-skeleton hidden aria-hidden="true">
+        <span class="skeleton dash-skeleton-chart"></span>
         <section class="asset-group-section lane-section">
             <span class="skeleton skeleton-section-title"></span>
             <div class="grid-container dashboard-skeleton-grid">
@@ -196,69 +230,96 @@
         </div>
 
         <div id="fire-view" class="view">
-            <header>
-                <div class="header-left">
-                    <h4>Financial Independence</h4>
-                    <h3>FIRE Tracker</h3>
-                    <h1>
-                        <span id="fire-target-display">£--</span>
-                        <span class="fire-target-label">TARGET NUMBER</span>
-                    </h1>
+            <header class="ww-page-head fire-page-head">
+                <div>
+                    <p class="ww-page-label">Financial independence</p>
+                    <h1 class="ww-page-title" id="fire-headline">FIRE tracker</h1>
+                    <p class="ww-page-lede" id="fire-subline"></p>
                 </div>
-                <div class="header-actions">
+                <div class="ww-page-actions">
+                    <a class="action-btn" id="fire-forecast-link" href="#forecast">See forecast <span aria-hidden="true">→</span></a>
+                    <a class="action-btn" href="#settings?panel=fire-settings&amp;focus=fire-tracker-settings" aria-controls="fire-settings-pane">Edit FIRE settings</a>
                 </div>
             </header>
 
             <div class="fire-dashboard">
-                <div class="card glass-panel fire-progress-card">
-                    <h4 class="section-title">Progress to FIRE</h4>
-                    <div class="fire-progress-container">
-                        <div class="fire-progress-bar-bg">
-                            <div class="fire-progress-bar-fill" id="fire-progress-fill"></div>
-                        </div>
-                        <div class="fire-progress-stats">
-                            <div class="fire-stat">
-                                <span class="fire-stat-label">Investable Assets</span>
-                                <span class="fire-stat-val obfuscate-val" id="fire-current-assets">£0</span>
-                            </div>
-                            <div class="fire-stat">
-                                <span class="fire-stat-label">Remaining</span>
-                                <span class="fire-stat-val obfuscate-val" id="fire-remaining">£0</span>
-                            </div>
-                            <div class="fire-stat text-right">
-                                <span class="fire-stat-label">Completion</span>
-                                <span class="fire-stat-val text-green" id="fire-percent">0%</span>
-                            </div>
-                        </div>
-                    </div>
+                <div class="fire-what-if-bar" id="fire-what-if-bar" role="status" hidden>
+                    <span><strong>What-if view.</strong> These figures use a different withdrawal rate or asset mix. Your saved settings are unchanged.</span>
+                    <button type="button" class="action-btn" data-fire-what-if-reset>Reset to saved</button>
                 </div>
 
-                <div class="grid-container" style="margin-top: 1.5rem;">
-                    <div class="card glass-panel">
-                        <h4 class="section-title">Safe Withdrawal Rate (SWR)</h4>
-                        <div class="card-value" id="fire-swr-display">4.0%</div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted);">The percentage of your portfolio you can safely withdraw each year.</div>
+                <section class="ww-panel fire-meter-panel" aria-labelledby="fire-meter-title">
+                    <div class="fire-meter-top">
+                        <h2 class="ww-panel-title" id="fire-meter-title">FIRE assets by category</h2>
+                        <span class="fire-meter-of ww-num"><span class="obfuscate-val" id="fire-current-assets">£0</span> <span id="fire-meter-target"></span></span>
                     </div>
-                    <div class="card glass-panel">
-                        <h4 class="section-title">Target Monthly Income</h4>
-                        <div class="card-value obfuscate-val" id="fire-target-income">£4,000</div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted);">Your desired passive income after retiring.</div>
+                    <div class="fire-meter" id="fire-meter" role="progressbar" aria-label="Progress to the FIRE target" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+                        <div class="fire-meter-fill" id="fire-progress-fill"></div>
                     </div>
-                    <div class="card glass-panel">
-                        <h4 class="section-title" id="fire-current-income-title">Estimated Monthly Income</h4>
-                        <div class="card-value obfuscate-val text-green" id="fire-current-income">£0</div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted);" id="fire-current-income-desc">If you retired today using your current investable assets.</div>
+                    <div class="fire-meter-ticks" id="fire-meter-ticks" aria-hidden="true"></div>
+                    <div class="fire-meter-legend" id="fire-meter-legend"></div>
+                    <label class="fire-what-if-toggle" id="fire-what-if-property-row" hidden>
+                        <input type="checkbox" id="fire-what-if-property" checked>
+                        <span id="fire-what-if-property-label">Count property towards FIRE</span>
+                        <small>What-if only</small>
+                    </label>
+                    <div class="ww-stat-row fire-stat-row">
+                        <div class="ww-stat"><span>Remaining</span><b class="obfuscate-val" id="fire-remaining">£0</b></div>
+                        <div class="ww-stat"><span>Progress</span><b id="fire-percent">0%</b></div>
+                        <div class="ww-stat"><span>Projected FIRE date</span><b id="fire-projected-date">—</b><small id="fire-projected-detail"></small></div>
                     </div>
+                </section>
+
+                <div class="fire-grid">
+                    <section class="ww-panel fire-target-panel" aria-labelledby="fire-target-title">
+                        <h2 class="ww-panel-title" id="fire-target-title">How the target is set <a href="#settings?panel=fire-settings&amp;focus=fire-tracker-settings">Change</a></h2>
+                        <div class="fire-sum">
+                            <span class="fire-sum-op"></span><span class="fire-sum-label">Target monthly income</span><b class="ww-num obfuscate-val" id="fire-target-income">£0</b>
+                            <span class="fire-sum-row" id="fire-sum-pension" hidden><span class="fire-sum-op">−</span><span class="fire-sum-label">State Pension, monthly</span><b class="ww-num obfuscate-val" id="fire-state-pension-monthly"></b></span>
+                            <span class="fire-sum-op">×</span><span class="fire-sum-label">12 months</span><b class="ww-num obfuscate-val" id="fire-annual-income"></b>
+                            <span class="fire-sum-op">÷</span><span class="fire-sum-label">Safe withdrawal rate</span><b class="ww-num" id="fire-swr-display">4.0%</b>
+                            <span class="fire-sum-op fire-sum-result">=</span><span class="fire-sum-label fire-sum-result">FIRE target</span><b class="ww-num obfuscate-val fire-sum-result" id="fire-target-display">£--</b>
+                        </div>
+                        <div class="fire-swr">
+                            <h3 id="fire-swr-title">Try another withdrawal rate</h3>
+                            <p class="fire-swr-hint">Target and progress at each rate. Choosing one is a what-if; change the saved rate in Settings.</p>
+                            <div class="fire-swr-options" id="fire-swr-options" role="group" aria-labelledby="fire-swr-title"></div>
+                            <p class="fire-sum-note" id="fire-sum-note" hidden>Showing a what-if rate. <button type="button" class="ww-link-button" data-fire-what-if-reset>Reset to saved</button></p>
+                        </div>
+                    </section>
+
+                    <section class="ww-panel fire-income-panel" aria-labelledby="fire-current-income-title">
+                        <h2 class="ww-panel-title" id="fire-current-income-title">Income if you stopped today</h2>
+                        <div class="fire-income">
+                            <div class="fire-income-row">
+                                <div class="fire-income-top"><span>Target</span><b class="ww-num obfuscate-val" id="fire-income-target"></b></div>
+                                <div class="fire-income-bar fire-income-bar-target"><i></i></div>
+                            </div>
+                            <div class="fire-income-row">
+                                <div class="fire-income-top"><span id="fire-current-income-desc">If you stopped today</span><b class="ww-num obfuscate-val"><span id="fire-current-income">£0</span> / month</b></div>
+                                <div class="fire-income-bar"><i id="fire-income-bar"></i></div>
+                            </div>
+                            <div class="fire-income-gap"><span id="fire-income-gap-label">Monthly shortfall</span><b class="ww-num obfuscate-val" id="fire-income-gap"></b></div>
+                        </div>
+                    </section>
                 </div>
+
+                <section class="ww-panel fire-property-insight" id="fire-property-insight" hidden></section>
+
+                <section class="ww-panel fire-milestones-panel" aria-labelledby="fire-milestones-title">
+                    <h2 class="ww-panel-title" id="fire-milestones-title">Milestones <a href="#settings?panel=milestones&amp;focus=milestone-new-target">Manage</a></h2>
+                    <div id="fire-milestones-body"></div>
+                </section>
             </div>
         </div>
 
         <!-- Budget View -->
         <div id="budget-view" class="view" data-budget-page>
-            <header class="budget-page-header">
-                <div class="header-left">
-                    <h4>Monthly Allocation</h4>
-                    <h3>Budget Overview</h3>
+            <header class="budget-page-header ww-page-head">
+                <div class="budget-headline-copy">
+                    <p class="ww-page-label">Monthly plan</p>
+                    <h1 id="budget-headline" class="ww-page-title" aria-live="polite">Budget</h1>
+                    <p class="ww-page-lede">Amounts are monthly equivalents. Quarterly and annual lines are spread across the year.</p>
                 </div>
             </header>
 
@@ -271,18 +332,33 @@
             </div>
 
             <div id="budget-overview-content" hidden>
-                <section class="card glass-panel full-width-col budget-flow-card" aria-labelledby="budget-flow-title">
-                    <h4 class="section-title budget-breakdown-title" id="budget-flow-title">Budget Flow</h4>
-                    <p class="budget-flow-description">Select a group, then a category, to see the line items behind each amount.</p>
-                    <div id="budget-flow-renderer" class="budget-flow-renderer budget-v2-flow-renderer" aria-live="polite"></div>
+                <section class="budget-summary" aria-label="Monthly totals">
+                    <div id="budget-figures" class="budget-figures"></div>
+                    <div id="budget-split" class="budget-split" role="img" aria-label="Income split"></div>
+                    <div id="budget-split-legend" class="ww-legend budget-split-legend"></div>
                 </section>
+                <div class="budget-flow-layout">
+                    <section class="ww-panel budget-flow-card" aria-labelledby="budget-flow-title">
+                        <h2 class="ww-panel-title" id="budget-flow-title">Where income goes <span class="budget-flow-description">Select a band to drill in</span></h2>
+                        <div id="budget-flow-renderer" class="budget-flow-renderer budget-v2-flow-renderer" aria-live="polite"></div>
+                    </section>
+                    <section class="ww-panel budget-breakdown-card" aria-labelledby="budget-breakdown-title">
+                        <h2 class="ww-panel-title" id="budget-breakdown-title">Breakdown</h2>
+                        <div id="budget-breakdown-crumbs" class="budget-breakdown-crumbs" hidden></div>
+                        <div id="budget-breakdown" class="budget-breakdown"></div>
+                        <div id="budget-assign" class="budget-assign" hidden>
+                            <p><strong id="budget-assign-amount" class="obfuscate-val"></strong> isn't assigned yet. Give it a job so it shows up in your forecast.</p>
+                            <button type="button" class="action-btn primary" data-budget-assign>Assign to savings</button>
+                        </div>
+                    </section>
+                </div>
             </div>
 
             <section id="budget-settings-pane" class="card glass-panel full-width-col budget-configuration-panel collapsible-pane" data-budget-configuration data-collapsible data-pane-id="monthly-budget" aria-labelledby="budget-configuration-title">
                 <div class="budget-configuration-header collapsible-header">
                     <div class="budget-section-heading">
-                        <span class="budget-section-kicker">Budget setup</span>
-                        <h4 class="section-title" id="budget-configuration-title">Manage your monthly plan</h4>
+                        <span class="budget-section-kicker">Groups and line items</span>
+                        <h2 class="section-title" id="budget-configuration-title">Plan</h2>
                     </div>
                     <div class="collapsible-header-actions">
                         <span class="collapsible-indicator" aria-label="Toggle Budget setup">
@@ -291,7 +367,7 @@
                     </div>
                 </div>
                 <div class="collapsible-content">
-                    <p id="budget-migration-note" class="budget-migration-note" role="note" hidden></p>
+                    <div id="budget-migration-note" class="budget-migration-note" role="note" hidden></div>
                     <form id="budget-settings-form" aria-label="Budget settings">
                         <div id="budget-groups-editor" class="budget-groups-editor" aria-live="polite"></div>
                     </form>
@@ -352,14 +428,28 @@
 
         <!-- History View -->
         <div id="history-view" class="view">
-            <header class="history-page-header">
-                <div class="header-left">
-                    <h4>Portfolio Evolution</h4>
-                    <h3>Wealth Journey</h3>
+            <header class="ww-page-head history-page-header">
+                <div class="history-heading">
+                    <p class="ww-page-label">History</p>
+                    <h1 class="ww-page-title" id="history-finding" aria-live="polite">Net worth over time</h1>
+                    <p class="ww-page-lede">
+                        <span id="history-finding-detail"></span>
+                        <span class="history-header-note"><span class="history-live-dot" aria-hidden="true"></span><span id="history-last-updated">Awaiting first sync</span></span>
+                    </p>
                 </div>
-                <div class="history-header-note">
-                    <span class="history-live-dot" aria-hidden="true"></span>
-                    <span id="history-last-updated">Awaiting first sync</span>
+                <div class="history-controls">
+                    <div class="period-picker" id="history-range-picker" role="group" aria-label="History range">
+                        <button class="period-btn" id="history-range-1d" data-period="1D" type="button" aria-pressed="false">1D</button>
+                        <button class="period-btn" id="history-range-1w" data-period="1W" type="button" aria-pressed="false">1W</button>
+                        <button class="period-btn active" id="history-range-1m" data-period="1M" type="button" aria-pressed="true">1M</button>
+                        <button class="period-btn" id="history-range-3m" data-period="3M" type="button" aria-pressed="false">3M</button>
+                        <button class="period-btn" id="history-range-ytd" data-period="YTD" title="Year to date" aria-label="Year to date" type="button" aria-pressed="false">YTD</button>
+                        <button class="period-btn" id="history-range-max" data-period="MAX" title="All history" aria-label="All history" type="button" aria-pressed="false">All</button>
+                    </div>
+                    <label class="history-trend-switch">
+                        <input type="checkbox" id="history-trend-toggle" role="switch" aria-checked="false">
+                        <span>Trend line</span>
+                    </label>
                 </div>
             </header>
 
@@ -393,117 +483,91 @@
             </div>
 
             <div id="history-content" data-page-content>
-            <div class="history-summary-grid" aria-label="History summary">
-                <article class="glass-panel history-summary-card">
-                    <span class="history-summary-label">Current net worth</span>
-                    <strong id="history-current-value" class="history-summary-value obfuscate-val">—</strong>
-                    <span class="history-summary-detail">Latest recorded value</span>
-                </article>
-                <article class="glass-panel history-summary-card">
-                    <span class="history-summary-label">Change over range</span>
-                    <strong id="history-period-change" class="history-summary-value obfuscate-val">—</strong>
-                    <span id="history-range-caption" class="history-summary-detail">No data available</span>
-                </article>
-                <article class="glass-panel history-summary-card">
-                    <span class="history-summary-label">Peak value</span>
-                    <strong id="history-peak-value" class="history-summary-value obfuscate-val">—</strong>
-                    <span class="history-summary-detail">Within selected range</span>
-                </article>
+            <div class="ww-stat-row history-stats" role="group" aria-label="History summary">
+                <div class="ww-stat"><span>Start</span><b id="history-start-value" class="history-summary-value obfuscate-val">—</b><small id="history-start-date">—</small></div>
+                <div class="ww-stat"><span>Latest</span><b id="history-current-value" class="history-summary-value obfuscate-val">—</b><small id="history-latest-date">Latest recorded value</small></div>
+                <div class="ww-stat"><span>Change</span><b id="history-period-change" class="history-summary-value obfuscate-val">—</b><small id="history-range-caption" class="obfuscate-val">No data available</small></div>
+                <div class="ww-stat"><span>High</span><b id="history-peak-value" class="history-summary-value obfuscate-val">—</b><small id="history-peak-date">—</small></div>
+                <div class="ww-stat"><span>Low</span><b id="history-low-value" class="history-summary-value obfuscate-val">—</b><small id="history-low-date">—</small></div>
             </div>
 
-            <div class="dashboard-section history-section">
-                <div class="history-section-heading">
-                    <div>
-                        <h4 class="section-title">Net worth over time</h4>
-                        <p class="history-section-caption">Follow the long-term shape, then zoom in when a change needs explaining.</p>
-                    </div>
-                    <div class="history-controls">
-                        <div class="period-picker" id="history-range-picker" role="group" aria-label="History range">
-                            <button class="period-btn" id="history-range-1d" data-period="1D" type="button" aria-pressed="false">Day</button>
-                            <button class="period-btn" id="history-range-1w" data-period="1W" type="button" aria-pressed="false">Week</button>
-                            <button class="period-btn active" id="history-range-1m" data-period="1M" type="button" aria-pressed="true">Month</button>
-                            <button class="period-btn" id="history-range-3m" data-period="3M" type="button" aria-pressed="false">3 Months</button>
-                            <button class="period-btn" id="history-range-ytd" data-period="YTD" title="Year To Date" aria-label="Year To Date" type="button" aria-pressed="false">YTD</button>
-                            <button class="period-btn" id="history-range-max" data-period="MAX" type="button" aria-pressed="false">MAX</button>
-                        </div>
-                        <button class="action-btn history-trend-toggle" id="history-trend-toggle" type="button" aria-pressed="false">Show trend</button>
-                    </div>
-                </div>
-                <div class="glass-panel history-main-chart">
-                    <div class="history-chart-key" aria-label="Chart legend">
-                        <span><i class="history-key-line history-key-line-value"></i>Net worth</span>
-                        <span data-history-trend-key hidden><i class="history-key-line history-key-line-trend"></i>Start to latest trend</span>
-                    </div>
+            <section class="history-main-chart" aria-label="Net worth over time">
+                <div class="history-chart-canvas">
                     <canvas id="netWorthChart" role="img" aria-label="Net worth over the selected range"></canvas>
-                    <details id="history-chart-data" class="chart-data-alternative"></details>
                 </div>
-            </div>
+                <div class="history-chart-key ww-legend" aria-label="Chart legend">
+                    <span><i class="history-key-line history-key-line-value"></i>Net worth</span>
+                    <span data-history-trend-key hidden><i class="history-key-line history-key-line-trend"></i>Start-to-latest trend</span>
+                </div>
+                <details id="history-chart-data" class="chart-data-alternative history-data-table"></details>
+            </section>
 
-            <div class="dashboard-section history-section history-breakdown-section">
-                <h4 class="section-title">Asset Breakdown</h4>
-                <p class="history-section-caption">Latest value, range change, and portfolio share for each Asset Group.</p>
-                <div class="grid-container" id="history-grid">
+            <section class="history-breakdown-section" aria-labelledby="history-breakdown-title">
+                <div class="history-section-heading">
+                    <h2 class="ww-section-title" id="history-breakdown-title">By category</h2>
+                    <p class="history-section-caption">Each chart has its own scale. Colours match the dashboard.</p>
+                </div>
+                <div class="history-category-grid" id="history-grid">
                     <!-- Category charts dynamically injected here -->
                 </div>
-            </div>
+            </section>
             </div>
         </div>
         <!-- Calendar View -->
         <div id="calendar-view" class="view">
-            <header>
-                <div class="header-left">
-                    <h4>Portfolio Movement</h4>
-                    <h3 id="calendar-month-label" aria-live="polite">Calendar</h3>
+            <header class="ww-page-head calendar-page-header">
+                <div class="calendar-heading">
+                    <p class="ww-page-label">Calendar</p>
+                    <h1 class="ww-page-title" id="calendar-finding" aria-live="polite">Calendar</h1>
+                    <p id="calendar-status" class="ww-page-lede calendar-status" aria-live="polite">Loading daily portfolio history…</p>
                 </div>
                 <div class="header-actions" id="calendar-controls">
                     <div class="calendar-month-controls" role="group" aria-label="Calendar month navigation">
-                        <button class="action-btn" id="calendar-prev-month" type="button" aria-label="Previous month">
+                        <button class="action-btn icon-only" id="calendar-prev-month" type="button" aria-label="Previous month">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                            <span>Previous Month</span>
                         </button>
-                        <button class="action-btn" id="calendar-next-month" type="button" aria-label="Next month">
-                            <span>Next Month</span>
+                        <span id="calendar-month-label" class="calendar-month-current" aria-live="polite">Calendar</span>
+                        <button class="action-btn icon-only" id="calendar-next-month" type="button" aria-label="Next month">
                             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg>
                         </button>
+                        <button class="action-btn" id="calendar-this-month" type="button">This month</button>
                     </div>
                 </div>
             </header>
 
-            <section class="glass-panel calendar-panel" aria-labelledby="calendar-month-label">
-                <div class="calendar-panel-toolbar">
-                    <p id="calendar-status" class="calendar-status" aria-live="polite">Loading daily portfolio history…</p>
-                    <p id="calendar-month-comparison" class="calendar-month-comparison" aria-live="polite" hidden></p>
+            <section class="calendar-panel" aria-labelledby="calendar-month-label">
+                <div class="ww-stat-row calendar-stats" role="group" aria-label="Month summary">
+                    <div class="ww-stat calendar-stat-comparison"><span>Vs previous month</span><p id="calendar-month-comparison" class="calendar-month-comparison" aria-live="polite" hidden></p></div>
+                    <div class="ww-stat"><span>Up days</span><b id="calendar-up-days" class="ww-up">—</b><small id="calendar-days-caption">—</small></div>
+                    <div class="ww-stat"><span>Down days</span><b id="calendar-down-days" class="ww-down">—</b><small>Days the total fell</small></div>
+                    <div class="ww-stat"><span>Best day</span><b id="calendar-best-day" class="obfuscate-val">—</b><small id="calendar-best-day-date">—</small></div>
+                    <div class="ww-stat"><span>Worst day</span><b id="calendar-worst-day" class="obfuscate-val">—</b><small id="calendar-worst-day-date">—</small></div>
                 </div>
-                <div id="calendar-grid" role="region" aria-label="Daily portfolio changes calendar" tabindex="0"></div>
+                <div class="calendar-layout">
+                    <div class="calendar-board">
+                        <div id="calendar-grid" role="region" aria-label="Daily portfolio changes calendar"></div>
+                        <div class="calendar-legend ww-legend" aria-label="Calendar key">
+                            <span class="calendar-legend-scale">Fall<i aria-hidden="true"></i>Rise</span>
+                            <span><i class="calendar-legend-missing" aria-hidden="true"></i>No snapshot</span>
+                            <span><i class="calendar-legend-gap" aria-hidden="true"></i>Change since the last snapshot</span>
+                        </div>
+                    </div>
+                    <aside id="calendar-day-detail" class="ww-panel calendar-day-detail" aria-live="polite" aria-label="Selected day"></aside>
+                </div>
             </section>
         </div>
         <!-- Forecast View -->
         <div id="forecast-view" class="view">
-            <header>
-                <div class="header-left">
-                    <h4>Future Projections</h4>
-                    <h3>Wealth Forecast</h3>
+            <header class="ww-page-head forecast-page-head">
+                <div>
+                    <p class="ww-page-label">Forecast</p>
+                    <h1 class="ww-page-title" id="forecast-headline">Wealth forecast</h1>
+                    <p class="ww-page-lede" id="forecast-subline"></p>
                 </div>
-                <div class="header-actions">
+                <div class="ww-page-actions">
+                    <a class="action-btn" id="forecast-target-link" href="#fire">FIRE target <span class="ww-num obfuscate-val" id="forecast-target-value">--</span> <span aria-hidden="true">→</span></a>
                 </div>
             </header>
-
-            <div id="forecast-screen-calculation-controls" class="card glass-panel forecast-strategy-controls">
-                <div class="forecast-control-heading">
-                    <div class="forecast-control-copy">
-                        <h4 class="section-title">Forecast strategy</h4>
-                        <span>Choose the projection method to experiment with; the selection is saved with Forecast settings.</span>
-                    </div>
-                    <div class="forecast-control-actions">
-                        <div class="form-group forecast-strategy-field">
-                            <label for="forecast-screen-calculation-strategy-search">Projection strategy</label>
-                            <div id="forecast-screen-calculation-strategy-picker" data-forecast-strategy-picker-host></div>
-                            <small>Search the configured strategies or choose one from the list.</small>
-                        </div>
-                        <div id="forecast-calculations-toggle"></div>
-                    </div>
-                </div>
-            </div>
 
             <div class="fire-dashboard forecast-results">
                 <div id="forecast-skeleton" class="forecast-loading-skeleton" data-page-skeleton hidden aria-hidden="true">
@@ -530,37 +594,50 @@
                     </div>
                 </div>
                 <div id="forecast-result-content" data-page-content>
-                <div class="forecast-summary-grid">
-                    <div class="card glass-panel forecast-summary-card">
-                        <span class="forecast-summary-label">Target hit date</span>
-                        <strong class="forecast-summary-value" id="forecast-fire-date">--</strong>
-                        <span class="forecast-summary-detail">Based on the selected projection strategy</span>
+                    <div class="ww-stat-row forecast-kpis">
+                        <div class="ww-stat"><span>Target date</span><b id="forecast-fire-date">--</b></div>
+                        <div class="ww-stat"><span>Time remaining</span><b id="forecast-time-remaining">--</b></div>
+                        <div class="ww-stat"><span>Age at target</span><b id="forecast-age">--</b></div>
+                        <div class="ww-stat"><span>FIRE assets today</span><b class="obfuscate-val" id="forecast-current-value">--</b></div>
                     </div>
-                    <div class="card glass-panel forecast-summary-card">
-                        <span class="forecast-summary-label">Time remaining</span>
-                        <strong class="forecast-summary-value" id="forecast-time-remaining">--</strong>
-                        <span class="forecast-summary-detail">Until the FIRE target is reached</span>
-                    </div>
-                    <div class="card glass-panel forecast-summary-card">
-                        <span class="forecast-summary-label">Age at target</span>
-                        <strong class="forecast-summary-value" id="forecast-age">--</strong>
-                        <span class="forecast-summary-detail">Calculated from your date of birth</span>
-                    </div>
-                </div>
 
-                <div class="card glass-panel forecast-chart-card forecast-main-chart">
-                    <div class="forecast-chart-heading">
-                        <div>
-                            <h4 class="section-title">Projection</h4>
-                            <span id="forecast-historical-trend"></span>
-                        </div>
+                    <div class="forecast-split">
+                        <section class="ww-panel forecast-chart-card forecast-main-chart" aria-labelledby="forecast-chart-title">
+                            <div class="forecast-chart-heading">
+                                <h2 class="ww-panel-title" id="forecast-chart-title">Projected FIRE assets</h2>
+                                <span id="forecast-historical-trend"></span>
+                            </div>
+                            <div class="forecast-chart-canvas">
+                                <canvas id="forecastExpectedChart" role="img" aria-label="Projected wealth over time, stacked by asset, with the FIRE target"></canvas>
+                            </div>
+                        </section>
+
+                        <aside id="forecast-screen-calculation-controls" class="ww-panel forecast-assumptions forecast-strategy-controls" aria-labelledby="forecast-assumptions-title">
+                            <h2 class="ww-panel-title" id="forecast-assumptions-title">Assumptions <a href="#settings?panel=fire-settings&amp;focus=fire-forecast-settings" aria-controls="fire-settings-pane">Settings</a></h2>
+                            <div class="form-group forecast-strategy-field">
+                                <label for="forecast-screen-calculation-strategy-search">Projection strategy</label>
+                                <div id="forecast-screen-calculation-strategy-picker" data-forecast-strategy-picker-host></div>
+                                <p class="forecast-hint" id="forecast-strategy-description">Changing the strategy saves it with your Forecast settings.</p>
+                            </div>
+                            <div class="forecast-rates-head">
+                                <h3>Annual return by asset</h3>
+                                <div id="forecast-calculations-toggle"></div>
+                            </div>
+                            <div id="forecast-rate-sources" class="forecast-rate-sources"></div>
+
+                            <div class="forecast-what-if">
+                                <div class="forecast-what-if-head">
+                                    <label for="forecast-what-if-extra">What if you added more each month?</label>
+                                    <b class="ww-num" id="forecast-what-if-value">+£0</b>
+                                </div>
+                                <input type="range" id="forecast-what-if-extra" min="0" max="3000" step="50" value="0" aria-describedby="forecast-what-if-note">
+                                <p class="forecast-hint" id="forecast-what-if-note">A preview on top of your saved contributions. It is not saved.</p>
+                                <button type="button" class="action-btn" id="forecast-what-if-reset" hidden>Reset to saved</button>
+                            </div>
+                        </aside>
                     </div>
-                    <div id="forecast-rate-sources" class="forecast-rate-sources"></div>
-                    <div class="forecast-chart-canvas">
-                        <canvas id="forecastExpectedChart" role="img" aria-label="Projected wealth over time"></canvas>
-                    </div>
-                    <details id="forecast-chart-data" class="chart-data-alternative"></details>
-                </div>
+
+                    <details id="forecast-chart-data" class="ww-group chart-data-alternative forecast-yearly"></details>
                 </div>
             </div>
         </div>
@@ -686,121 +763,106 @@
     </div>
 
         <div id="application-view" class="view">
-            <header class="application-page-header">
-                <div class="header-left">
-                    <h4>Application</h4>
-                    <h1>Release information</h1>
+            <header class="ww-page-head application-page-header">
+                <div>
+                    <p class="ww-page-label"><a class="ww-link application-back-link" href="#settings?panel=general-settings">Settings</a> <span aria-hidden="true">/</span> About</p>
+                    <h1 class="ww-page-title">Release information</h1>
+                    <p class="ww-page-lede">The installed version, its release notes, and whether a newer Docker image release is available. Updates need a manual Docker deployment.</p>
                 </div>
+                <span class="release-version-summary" id="release-update-status" role="status" aria-live="polite">Loading version…</span>
             </header>
 
-            <div class="card glass-panel release-info-pane application-release-card" id="application-release-panel">
-                <div class="application-release-banner">
-                    <div class="release-info-heading">
-                        <h4 class="section-title">Application</h4>
-                        <span class="release-version-summary" id="release-update-status" role="status" aria-live="polite">Loading version…</span>
+            <section class="ww-panel release-info-pane application-release-card" id="application-release-panel" aria-label="Application release">
+                <div class="release-info-grid ww-stat-row">
+                    <div class="ww-stat">
+                        <span class="release-info-label">Installed version</span>
+                        <b id="release-current-version">Loading…</b>
                     </div>
-                    <span class="application-release-mark" aria-hidden="true">✦</span>
+                    <div class="ww-stat">
+                        <span class="release-info-label">Release date</span>
+                        <b id="release-current-date">—</b>
+                    </div>
                 </div>
-                <div class="application-release-summary">
-                    <strong>Stay current with the application release.</strong>
-                    <span>Review the installed version, release notes, and whether a newer Docker image release is available.</span>
+                <p id="release-update-details" class="release-update-details">Release information will appear here when the application starts.</p>
+                <div class="release-info-actions">
+                    <button type="button" class="action-btn" id="release-check-button">Check for updates</button>
+                    <a class="action-btn release-link-button" id="release-link" href="https://github.com/paevans87/wealth-watcher-public/releases" target="_blank" rel="noreferrer noopener" hidden>View release details</a>
+                    <span id="release-check-message" class="release-check-message" role="status" aria-live="polite"></span>
                 </div>
-                <div class="application-release-content">
-                    <div class="release-info-grid">
-                        <div>
-                            <span class="release-info-label">Installed version</span>
-                            <strong id="release-current-version">Loading…</strong>
-                        </div>
-                        <div>
-                            <span class="release-info-label">Release date</span>
-                            <strong id="release-current-date">—</strong>
-                        </div>
-                    </div>
-                    <p id="release-update-details" class="release-update-details">Release information will appear here when the application starts.</p>
-                    <div class="release-info-actions">
-                        <button type="button" class="action-btn" id="release-check-button">Check for updates</button>
-                        <a class="action-btn release-link-button" id="release-link" href="https://github.com/paevans87/wealth-watcher-public/releases" target="_blank" rel="noreferrer noopener" hidden>View release details</a>
-                        <span id="release-check-message" class="release-check-message" role="status" aria-live="polite"></span>
-                    </div>
-                    <div class="release-notes-header">
-                        <h5>Release notes <span id="release-notes-version"></span></h5>
-                        <span>Updates require a manual Docker deployment.</span>
-                    </div>
-                    <div id="release-notes" class="release-notes" aria-live="polite"></div>
+            </section>
+
+            <section class="ww-panel application-notes-card" aria-labelledby="release-notes-heading">
+                <div class="release-notes-header">
+                    <h2 id="release-notes-heading" class="ww-panel-title">Release notes <span id="release-notes-version"></span></h2>
                 </div>
-            </div>
+                <div id="release-notes" class="release-notes" aria-live="polite"></div>
+            </section>
         </div>
 
         <div id="settings-view" class="view">
-            <header style="margin-bottom: 0;">
-                <div class="header-left">
-                    <h4>Configuration</h4>
-                    <h3>Application Settings</h3>
+            <header class="ww-page-head settings-page-head">
+                <div>
+                    <p class="ww-page-label">Settings</p>
+                    <h1 class="ww-page-title">Settings</h1>
+                    <p class="ww-page-lede">Choose what Wealth Watcher shows, how your assets are organised, and which accounts sync. Changes save automatically.</p>
                 </div>
+                <label class="settings-search" for="settings-search">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+                    <span class="sr-only">Find a setting</span>
+                    <input id="settings-search" type="search" placeholder="Find a setting" autocomplete="off">
+                </label>
             </header>
 
-            <div class="responsive-grid-2col" style="gap: 1.5rem;">
-                <!-- General Settings -->
-                <div class="card glass-panel collapsible-pane full-width-col" id="general-settings-pane" data-pane-id="general-settings" data-pane-helper-title="Shape your dashboard" data-pane-helper-description="Choose what appears on the dashboard and how your portfolio history is presented.">
+            <div class="settings-layout">
+                <nav class="settings-nav" id="settings-nav" aria-label="Settings sections">
+                    <a href="#settings?panel=general-settings" data-settings-nav="general-settings"><span>Display</span><em data-settings-status="general-settings"></em></a>
+                    <a href="#settings?panel=asset-catalog" data-settings-nav="asset-catalog"><span>Assets</span><em data-settings-status="asset-catalog"></em></a>
+                    <a href="#settings?panel=integrations" data-settings-nav="integrations"><span>Integrations</span><em data-settings-status="integrations"></em></a>
+                    <a href="#settings?panel=fire-settings" data-settings-nav="fire-settings"><span>FIRE</span><em data-settings-status="fire-settings"></em></a>
+                    <a href="#settings?panel=milestones" data-settings-nav="milestones"><span>Milestones</span><em data-settings-status="milestones"></em></a>
+                    <a href="#application" data-settings-nav="about"><span>About</span><em data-settings-status="about"></em></a>
+                </nav>
+
+                <div class="settings-sections" id="settings-sections">
+                <!-- Display -->
+                <section class="settings-pane collapsible-pane" id="general-settings-pane" data-pane-id="general-settings" data-settings-section="general-settings" data-pane-helper-title="Display" data-pane-helper-description="Choose what appears on the dashboard and how your portfolio history is presented.">
                     <div class="collapsible-header">
-                        <h4 class="section-title">General Settings</h4>
-                        <span class="collapsible-indicator" aria-label="Toggle General Settings">
+                        <h4 class="section-title">Display</h4>
+                        <span class="collapsible-indicator" aria-label="Toggle Display settings">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </span>
                     </div>
                     <div class="collapsible-content">
-                        <form id="general-settings-form" class="settings-toggle-list">
+                        <form id="general-settings-form" class="settings-toggle-list settings-card">
                             <div id="general-settings-controls"></div>
-                        </form>
-                    </div>
-                </div>
-
-                <!-- Milestones Settings -->
-                <div class="card glass-panel collapsible-pane full-width-col" id="milestones-settings-pane" data-pane-id="milestones" data-pane-helper-title="Break your wealth goal into reachable steps." data-pane-helper-description="Enable Milestones and add the checkpoints you want the dashboard to track next.">
-                    <div class="collapsible-header">
-                        <h4 class="section-title">Milestones</h4>
-                        <div class="collapsible-header-actions">
-                            <div id="milestones-setting-enabled-toggle"></div>
-                            <span class="collapsible-indicator" aria-label="Toggle Milestones settings">
-                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
-                            </span>
-                        </div>
-                    </div>
-                    <div class="collapsible-content">
-                        <p class="milestones-settings-intro">Add one or more milestones. The dashboard will show progress from your latest achieved target to the next target above your current Holistic Net Worth.</p>
-                        <form id="milestone-settings-form" class="milestones-settings-form">
-                            <div id="milestone-target-list" class="milestone-target-list" aria-label="Configured wealth milestones"></div>
-                            <div class="milestone-add-row">
-                                <label class="milestone-target-field" for="milestone-new-target">
-                                    <span>New milestone target</span>
-                                    <input id="milestone-new-target" type="text" inputmode="decimal" autocomplete="off" placeholder="£500,000.00" aria-describedby="milestone-settings-error">
-                                </label>
-                                <button type="button" class="action-btn" data-milestone-add>Add milestone</button>
+                            <div class="settings-row settings-row-static">
+                                <div>
+                                    <b>Privacy mode</b>
+                                    <span>Hide amounts on screen. Use the eye button in the top bar to turn it on or off.</span>
+                                </div>
+                                <button type="button" class="action-btn" onclick="toggleObfuscate()">Toggle privacy</button>
                             </div>
-                            <p id="milestone-settings-error" class="milestone-settings-message" role="status" aria-live="polite" hidden></p>
                         </form>
                     </div>
-                </div>
+                </section>
 
                 <!-- Asset Catalogue -->
-                <div class="card glass-panel collapsible-pane full-width-col" id="asset-catalog-pane" data-pane-id="asset-catalog" data-pane-helper-title="Keep your tracked assets organised." data-pane-helper-description="Each asset has one Type and one optional Group. Edit either independently, or use Move to place an asset in a different Group.">
+                <section class="settings-pane collapsible-pane" id="asset-catalog-pane" data-pane-id="asset-catalog" data-settings-section="asset-catalog" data-pane-helper-title="Assets" data-pane-helper-description="Each asset has one Type and one optional Group. Types and Groups set the colours used in every chart.">
                     <div class="collapsible-header">
-                        <h4 class="section-title">Asset Catalogue</h4>
+                        <h4 class="section-title">Assets</h4>
                         <span class="collapsible-indicator" aria-label="Toggle Asset Catalogue">
                             <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
                         </span>
                     </div>
                     <div class="collapsible-content">
-                        <div id="asset-catalogue-list" class="catalog-workspace">
+                        <div id="asset-catalogue-list" class="catalog-workspace settings-card">
                             <div class="catalog-workspace-header">
                                 <div>
                                     <strong>Tracked assets</strong>
                                     <span>Search, filter, and update the assets used throughout Wealth Watcher.</span>
                                 </div>
-                                <span class="catalog-workspace-hint">Single source of truth</span>
                             </div>
                             <div class="catalog-toolbar" aria-label="Asset catalogue controls">
-                                <button type="button" class="action-btn catalog-primary-action" id="catalog-add-asset-button">Add asset</button>
                                 <label class="catalog-search-field">
                                     <span class="sr-only">Search assets</span>
                                     <input id="catalog-asset-search" type="search" placeholder="Search assets…" autocomplete="off">
@@ -815,20 +877,21 @@
                                     <input id="catalog-asset-group-filter" type="search" data-catalog-filter-input="group" aria-label="Filter by Group" aria-autocomplete="list" aria-controls="catalog-asset-group-options" aria-expanded="false" placeholder="All Groups" autocomplete="off" role="combobox">
                                     <div id="catalog-asset-group-options" class="catalog-filter-options" data-catalog-filter-options="group" role="listbox" hidden></div>
                                 </div>
-                                <div class="catalog-view-toggle" role="group" aria-label="Asset catalogue view">
-                                    <button type="button" class="catalog-view-button is-active" data-catalog-view="board" aria-pressed="true">Board</button>
-                                    <button type="button" class="catalog-view-button" data-catalog-view="list" aria-pressed="false">List</button>
+                                <div class="catalog-view-toggle ww-seg" role="group" aria-label="Asset catalogue view">
+                                    <button type="button" class="catalog-view-button is-active" data-catalog-view="list" aria-pressed="true">List</button>
+                                    <button type="button" class="catalog-view-button" data-catalog-view="board" aria-pressed="false">Board</button>
                                 </div>
+                                <button type="button" class="action-btn primary catalog-primary-action" id="catalog-add-asset-button">Add asset</button>
                             </div>
                             <div id="catalog-needs-attention" class="catalog-needs-attention" role="status" aria-live="polite"></div>
                             <div id="catalog-board" class="catalog-board" aria-label="Asset catalogue"></div>
                             <details class="catalog-management-panel" id="catalog-management-panel">
                                 <summary class="catalog-management-summary">
                                     <span>
-                                        <strong>Manage types &amp; groups</strong>
-                                        <span>Define the Types and Groups used to organise your assets.</span>
+                                        <strong>Types &amp; groups</strong>
+                                        <span>Define the Types and Groups that organise your assets and set their chart colours.</span>
                                     </span>
-                                    <span class="catalog-management-summary-hint">Advanced</span>
+                                    <span class="catalog-management-summary-hint">Manage</span>
                                 </summary>
                                 <div class="catalog-kind-manager">
                                     <div class="catalog-kind-manager-header">
@@ -843,7 +906,7 @@
                                     <div class="catalog-add-panel-header">
                                         <div>
                                             <strong>Add to catalogue</strong>
-                                            <span>Add assets from the main action above, or create a Type or Group here.</span>
+                                            <span>Add assets with the Add asset button above, or create a Type or Group here.</span>
                                         </div>
                                     </div>
                                     <div id="asset-catalog-create-forms" class="catalog-add-grid"></div>
@@ -851,10 +914,10 @@
                             </details>
                         </div>
                     </div>
-                </div>
+                </section>
 
                 <!-- Integrations -->
-                <div class="card glass-panel collapsible-pane full-width-col" id="integration-settings-pane" data-pane-id="integrations" data-pane-helper-title="Connect and manage external accounts." data-pane-helper-description="Add partner credentials, test the connection, and map discovered accounts to assets.">
+                <section class="settings-pane collapsible-pane" id="integration-settings-pane" data-pane-id="integrations" data-settings-section="integrations" data-pane-helper-title="Integrations" data-pane-helper-description="Connect read-only partner accounts, test them, and map each discovered account to an asset.">
                     <div class="collapsible-header">
                         <h4 class="section-title">Integrations</h4>
                         <span class="collapsible-indicator" aria-label="Toggle Integrations">
@@ -863,7 +926,6 @@
                     </div>
                     <div class="collapsible-content">
                         <div class="integration-intro">
-                            <p>Connect read-only partner accounts, test them, and map each discovered account to an asset.</p>
                             <small>Credentials are encrypted locally before they are stored. Polling is configured per connection, with optional market-hours gating.</small>
                         </div>
                         <div id="integration-webhook-relay" class="integration-webhook-relay"></div>
@@ -876,10 +938,10 @@
                             <div id="integration-wizard-body"></div>
                         </div>
                     </div>
-                </div>
+                </section>
 
                 <!-- FIRE Settings -->
-                <div class="card glass-panel full-width-col collapsible-pane" id="fire-settings-pane" data-pane-id="fire-settings" data-pane-helper-title="Plan your path to financial independence." data-pane-helper-description="Enable FIRE tools and configure the tracker and forecast around your target.">
+                <section class="settings-pane collapsible-pane" id="fire-settings-pane" data-pane-id="fire-settings" data-settings-section="fire-settings" data-pane-helper-title="FIRE" data-pane-helper-description="Set the target the Tracker measures against and the assumptions the Forecast uses.">
                     <div class="collapsible-header">
                         <h4 class="section-title">FIRE</h4>
                         <div class="collapsible-header-actions">
@@ -894,108 +956,176 @@
                             Enable FIRE to use the Tracker and Forecast views.
                         </p>
                         <div id="fire-settings-content">
-                            <div class="fire-subfeature-controls" id="fire-subfeature-controls">
-                                <div class="fire-subfeature-control">
+                            <div class="fire-subfeature-controls settings-card" id="fire-subfeature-controls">
+                                <div class="fire-subfeature-control settings-row">
                                     <div>
-                                        <strong>Tracker</strong>
+                                        <b>Tracker</b>
                                         <span>Track progress toward your FIRE target.</span>
                                     </div>
                                     <div id="fire-setting-tracker-toggle"></div>
                                 </div>
-                                <div class="fire-subfeature-control">
+                                <div class="fire-subfeature-control settings-row">
                                     <div>
-                                        <strong>Forecast</strong>
+                                        <b>Forecast</b>
                                         <span>Project when you could reach your FIRE target.</span>
                                     </div>
                                     <div id="fire-setting-forecast-toggle"></div>
                                 </div>
                             </div>
 
-                            <div id="fire-tracker-settings" class="fire-settings-section">
-                                <h5 class="fire-settings-section-title">Tracker settings</h5>
+                            <div id="fire-tracker-settings" class="fire-settings-section settings-card">
+                                <h5 class="fire-settings-section-title">Tracker</h5>
                                 <form id="fire-settings-form">
-                            <div class="form-group">
-                                <label for="fire-setting-income">Target Monthly Income (£)</label>
-                                <input type="text" class="currency-input" id="fire-setting-income" required placeholder="4,000.00">
-                            </div>
-                            <div class="form-group">
-                                <label for="fire-setting-swr">Safe Withdrawal Rate (%)</label>
-                                <input type="number" id="fire-setting-swr" step="0.1" required placeholder="4.0">
-                            </div>
-                            <div class="form-group">
-                                <label style="margin-bottom: 0.8rem;">Assets to Include</label>
-                                <div id="fire-asset-options" class="fire-asset-options"></div>
-                            </div>
-                            <div class="form-group fire-setting-toggle-group">
-                                <div id="fire-setting-include-state-pension-toggle"></div>
-                            </div>
-                            <div class="form-group fire-setting-dependent-group" id="state-pension-amount-group" style="display: none;">
-                                <label for="fire-setting-state-pension">State Pension Amount (£ / Year)</label>
-                                <input type="text" class="currency-input" id="fire-setting-state-pension" required placeholder="12,547.00">
-                                <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">Defaults to current UK full State Pension (£241.30/week)</div>
-                            </div>
-                            <div class="form-group fire-setting-toggle-group">
-                                <div id="fire-setting-include-windfalls-toggle"></div>
-                            </div>
-                            <div class="form-group fire-setting-dependent-group" id="windfalls-group" style="display: none;">
-                                <div class="table-container" style="max-height: 200px; overflow: auto; border: 1px solid rgba(255,255,255,0.1); border-radius: 8px;">
-                                    <table class="data-table" style="width: 100%; text-align: left; border-collapse: collapse;">
-                                        <thead>
-                                            <tr style="border-bottom: 1px solid rgba(255,255,255,0.1); background: rgba(0,0,0,0.2);">
-                                                <th style="width: 40px; text-align: center; padding: 0.75rem 0.5rem; font-weight: 600; font-size: 0.85rem; color: #a0aec0;">Inc.</th>
-                                                <th style="padding: 0.75rem 0.5rem; font-weight: 600; font-size: 0.85rem; color: #a0aec0;">Name</th>
-                                                <th style="padding: 0.75rem 0.5rem; text-align: right; font-weight: 600; font-size: 0.85rem; color: #a0aec0;">Amount</th>
-                                                <th style="padding: 0.75rem 0.5rem; text-align: right; font-weight: 600; font-size: 0.85rem; color: #a0aec0;">Date</th>
-                                                <th style="width: 40px; padding: 0.75rem 0.5rem;"></th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="windfalls-tbody">
-                                        </tbody>
-                                    </table>
-                                </div>
-                                
-                                <div style="background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 1rem; margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center;">
-                                    <div style="display: flex; align-items: center; gap: 0.5rem;">
-                                        <input type="checkbox" id="new-wf-include" checked title="Include in calculation" aria-label="Include windfall in FIRE calculation" style="margin: 0; width: 1.1rem; height: 1.1rem; cursor: pointer;">
-                                        <label for="new-wf-include" style="margin: 0; font-size: 0.8rem;">Include</label>
+                                    <div class="form-group settings-row">
+                                        <div>
+                                            <label for="fire-setting-income">Target monthly income</label>
+                                            <span>What you want to live on each month, in today's money.</span>
+                                        </div>
+                                        <div class="settings-field"><u aria-hidden="true">£</u><input type="text" class="currency-input" id="fire-setting-income" required placeholder="4,000.00" inputmode="decimal"></div>
                                     </div>
-                                    <div id="windfall-entry-fields" style="display: contents;"></div>
-                                    <button type="button" onclick="addWindfall()" style="flex: 0 0 auto; background: var(--cyan); color: #000; border: none; padding: 0.5rem 1rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem; font-weight: bold; transition: all 0.2s;">Add</button>
-                                </div>
-                            </div>
+                                    <div class="form-group settings-row">
+                                        <div>
+                                            <label for="fire-setting-swr">Safe withdrawal rate</label>
+                                            <span>The share of FIRE assets you would draw each year.</span>
+                                        </div>
+                                        <div class="settings-field"><input type="number" id="fire-setting-swr" step="0.1" required placeholder="4.0"><u aria-hidden="true">%</u></div>
+                                    </div>
+                                    <div class="form-group settings-row settings-row-stack">
+                                        <div>
+                                            <b id="fire-asset-options-label">Assets to include</b>
+                                            <span>Only these categories count towards FIRE assets.</span>
+                                        </div>
+                                        <div id="fire-asset-options" class="fire-asset-options" role="group" aria-labelledby="fire-asset-options-label"></div>
+                                    </div>
+                                    <div class="form-group fire-setting-toggle-group settings-row">
+                                        <div>
+                                            <b>State Pension</b>
+                                            <span>Count a yearly State Pension towards your income.</span>
+                                        </div>
+                                        <div id="fire-setting-include-state-pension-toggle"></div>
+                                    </div>
+                                    <div class="form-group fire-setting-dependent-group settings-row" id="state-pension-amount-group" style="display: none;">
+                                        <div>
+                                            <label for="fire-setting-state-pension">State Pension amount</label>
+                                            <span>Per year. Defaults to the current UK full State Pension (£241.30 a week).</span>
+                                        </div>
+                                        <div class="settings-field"><u aria-hidden="true">£</u><input type="text" class="currency-input" id="fire-setting-state-pension" required placeholder="12,547.00" inputmode="decimal"></div>
+                                    </div>
+                                    <div class="form-group fire-setting-toggle-group settings-row">
+                                        <div>
+                                            <b>Windfalls</b>
+                                            <span>One-off future sums, such as an inheritance or a bonus.</span>
+                                        </div>
+                                        <div id="fire-setting-include-windfalls-toggle"></div>
+                                    </div>
+                                    <div class="form-group fire-setting-dependent-group settings-windfalls" id="windfalls-group" style="display: none;">
+                                        <div class="ww-table-wrap settings-windfall-table">
+                                            <table class="ww-table data-table">
+                                                <thead>
+                                                    <tr>
+                                                        <th scope="col">Include</th>
+                                                        <th scope="col">Name</th>
+                                                        <th scope="col">Amount</th>
+                                                        <th scope="col">Date</th>
+                                                        <th scope="col"><span class="sr-only">Actions</span></th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody id="windfalls-tbody">
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                        <div class="settings-windfall-add">
+                                            <label class="settings-check" for="new-wf-include">
+                                                <input type="checkbox" id="new-wf-include" checked title="Include in calculation" aria-label="Include windfall in FIRE calculation">
+                                                <span>Include</span>
+                                            </label>
+                                            <div id="windfall-entry-fields" class="settings-windfall-fields"></div>
+                                            <button type="button" class="action-btn primary" onclick="addWindfall()">Add windfall</button>
+                                        </div>
+                                    </div>
                                 </form>
                             </div>
 
-                            <div id="fire-forecast-settings" class="fire-settings-section">
-                                <h5 class="fire-settings-section-title">Forecast settings</h5>
+                            <div id="fire-forecast-settings" class="fire-settings-section settings-card">
+                                <h5 class="fire-settings-section-title">Forecast</h5>
                                 <form id="forecast-settings-form">
-                                    <div class="form-group">
-                                        <label for="forecast-setting-dob">Date of Birth</label>
-                                        <input type="text" id="forecast-setting-dob" class="flatpickr-input" placeholder="Select Date of Birth">
+                                    <div class="form-group settings-row">
+                                        <div>
+                                            <label for="forecast-setting-dob">Date of birth</label>
+                                            <span>Used to show your age at each point of the forecast.</span>
+                                        </div>
+                                        <div class="settings-field settings-field-wide"><input type="text" id="forecast-setting-dob" class="flatpickr-input" placeholder="Select date of birth"></div>
                                     </div>
-                                    <div class="form-group">
-                                        <label for="forecast-setting-return">Expected Annual Market Return (%)</label>
-                                        <input type="number" id="forecast-setting-return" step="0.1" required>
+                                    <div class="form-group settings-row">
+                                        <div>
+                                            <label for="forecast-setting-return">Expected annual market return</label>
+                                            <span>Before inflation, applied to invested assets.</span>
+                                        </div>
+                                        <div class="settings-field"><input type="number" id="forecast-setting-return" step="0.1" required><u aria-hidden="true">%</u></div>
                                     </div>
-                                    <div class="form-group">
-                                        <label for="forecast-setting-contribution">Expected Monthly Contribution (£)</label>
-                                        <input type="number" id="forecast-setting-contribution" step="1" required>
+                                    <div class="form-group settings-row">
+                                        <div>
+                                            <label for="forecast-setting-contribution">Expected monthly contribution</label>
+                                            <span>What you add to investments each month.</span>
+                                        </div>
+                                        <div class="settings-field"><u aria-hidden="true">£</u><input type="number" id="forecast-setting-contribution" step="1" required></div>
                                     </div>
-                                    <div class="form-group forecast-strategy-field">
-                                        <label for="forecast-setting-calculation-strategy">Projection strategy</label>
-                                        <div id="forecast-setting-calculation-strategy-picker" data-forecast-strategy-picker-host></div>
-                                        <small>Choose the historical extrapolation or configured FIRE/default approach.</small>
+                                    <div class="form-group forecast-strategy-field settings-row">
+                                        <div>
+                                            <label for="forecast-setting-calculation-strategy">Projection strategy</label>
+                                            <span>Extrapolate from your history, or use the configured FIRE return.</span>
+                                        </div>
+                                        <div id="forecast-setting-calculation-strategy-picker" class="settings-field-wide" data-forecast-strategy-picker-host></div>
                                     </div>
                                 </form>
                             </div>
                         </div>
                     </div>
+                </section>
+
+                <!-- Milestones -->
+                <section class="settings-pane collapsible-pane" id="milestones-settings-pane" data-pane-id="milestones" data-settings-section="milestones" data-pane-helper-title="Milestones" data-pane-helper-description="The dashboard shows progress from your latest reached target to the next one above your Holistic Net Worth.">
+                    <div class="collapsible-header">
+                        <h4 class="section-title">Milestones</h4>
+                        <div class="collapsible-header-actions">
+                            <div id="milestones-setting-enabled-toggle"></div>
+                            <span class="collapsible-indicator" aria-label="Toggle Milestones settings">
+                                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </span>
+                        </div>
+                    </div>
+                    <div class="collapsible-content">
+                        <form id="milestone-settings-form" class="milestones-settings-form settings-card">
+                            <div id="milestone-target-list" class="milestone-target-list" aria-label="Configured wealth milestones"></div>
+                            <div class="milestone-add-row">
+                                <label class="milestone-target-field" for="milestone-new-target">
+                                    <span>New milestone target</span>
+                                    <span class="settings-field settings-field-wide"><input id="milestone-new-target" type="text" inputmode="decimal" autocomplete="off" placeholder="£500,000.00" aria-describedby="milestone-settings-error"></span>
+                                </label>
+                                <button type="button" class="action-btn" data-milestone-add>Add milestone</button>
+                            </div>
+                            <p id="milestone-settings-error" class="milestone-settings-message" role="status" aria-live="polite" hidden></p>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- About -->
+                <section class="settings-pane settings-about" id="settings-about-pane" data-settings-section="about" aria-labelledby="settings-about-title">
+                    <div class="settings-about-header">
+                        <h4 class="section-title" id="settings-about-title">About</h4>
+                    </div>
+                    <div class="settings-card settings-row">
+                        <div>
+                            <b>Wealth Watcher <span id="settings-about-version" class="ww-num">version unavailable</span></b>
+                            <span>Installed version, release notes, upgrade steps and whether a newer release is available.</span>
+                        </div>
+                        <a class="action-btn" href="#application">Release notes</a>
+                    </div>
+                </section>
+
+                <p class="settings-search-empty" id="settings-search-empty" role="status" aria-live="polite" hidden></p>
                 </div>
-
             </div>
-
-            <!-- Guaranteed scroll spacer for mobile -->
-            <div style="height: 120px; width: 100%;"></div>
         </div>
     </main>
 

@@ -517,3 +517,54 @@ test('budget flow reports a funding gap without negative geometry', () => {
     assert.ok(model.links.every(link => Number.isFinite(link.amount) && link.amount >= 0));
     assert.equal(model.nodes.find(node => node.id === 'funding-gap').amount, 400);
 });
+
+test('budget v2 overview leads with the unallocated amount and offers an assign action', () => {
+    reset();
+    ['budget-headline', 'budget-figures', 'budget-split', 'budget-split-legend', 'budget-breakdown', 'budget-breakdown-title', 'budget-breakdown-crumbs', 'budget-assign', 'budget-assign-amount']
+        .forEach(id => elements.set(id, createElement(id)));
+    elements.get('budget-assign').hidden = true;
+    store.state.budgetSettings = {
+        version: 2,
+        groups: [
+            { id: 'income', name: 'Income', kind: 'income', role: 'income', builtIn: true, items: [{ id: 'salary', name: 'Salary', amount: 5000 }] },
+            { id: 'bills', name: 'Bills', kind: 'custom', role: 'bills', builtIn: false, items: [{ id: 'rent', name: 'Rent', amount: 1500, category: 'Home' }] },
+            { id: 'savings', name: 'Savings', kind: 'custom', role: 'savings', builtIn: false, items: [{ id: 'isa', name: 'ISA', amount: 1000 }] }
+        ]
+    };
+
+    loadBudgetView('overview');
+
+    assert.match(elements.get('budget-headline').innerHTML, /£2,500<\/span> of this month's income has no job yet/);
+    assert.match(elements.get('budget-figures').innerHTML, /Planned out[\s\S]*£2,500[\s\S]*50\.0% of income/);
+    assert.match(elements.get('budget-split').innerHTML, /class="is-unallocated"/);
+    assert.match(elements.get('budget-breakdown').innerHTML, /data-budget-flow-action="group" data-budget-group="bills"/);
+    assert.match(elements.get('budget-breakdown').innerHTML, /Unallocated[\s\S]*50\.0%/);
+    assert.equal(elements.get('budget-assign').hidden, false);
+    assert.equal(elements.get('budget-assign-amount').textContent, '£2,500');
+
+    loadBudgetView({ groupId: 'bills' });
+    assert.equal(elements.get('budget-assign').hidden, true);
+    assert.match(elements.get('budget-breakdown-crumbs').innerHTML, /data-budget-breakdown-nav="all"/);
+});
+
+test('budget v2 plan rows keep destructive actions inside a menu', () => {
+    reset();
+    const editor = createElement('budget-groups-editor');
+    elements.set('budget-groups-editor', editor);
+    store.state.budgetSettings = {
+        version: 2,
+        groups: [
+            { id: 'income', name: 'Income', kind: 'income', role: 'income', builtIn: true, items: [{ id: 'salary', name: 'Salary', amount: 5000 }] },
+            { id: 'bills', name: 'Bills', kind: 'custom', role: 'bills', builtIn: false, items: [{ id: 'rent', name: 'Rent', amount: 1500, category: 'Home' }] }
+        ]
+    };
+
+    populateBudgetSettings();
+
+    const markup = editor.innerHTML;
+    assert.match(markup, /<details class="ww-menu budget-action-menu">[\s\S]*data-budget-remove-group/);
+    assert.match(markup, /<details class="ww-menu budget-action-menu">[\s\S]*data-budget-delete-item data-budget-group-id="bills" data-budget-item-id="rent"/);
+    assert.match(markup, /30\.0% of income/);
+    assert.match(markup, /Built in/);
+    assert.doesNotMatch(markup, /danger-outline/);
+});

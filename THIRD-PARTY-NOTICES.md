@@ -20,6 +20,7 @@ The resolved transitive dependency graph is produced during restore. Before a re
 - [Chart.js](https://github.com/chartjs/Chart.js) — charts.
 - [chartjs-plugin-datalabels](https://github.com/chartjs/chartjs-plugin-datalabels) — chart labels.
 - [flatpickr](https://github.com/flatpickr/flatpickr) — date inputs.
+- [Inter](https://github.com/rsms/inter) and [Inter Tight](https://github.com/rsms/inter) typefaces, packaged by [Fontsource](https://github.com/fontsource/fontsource) (`@fontsource-variable/inter`, `@fontsource/inter-tight`) — interface and figure fonts, self-hosted in the build. The fonts are licensed under the SIL Open Font License 1.1.
 - [pluralize](https://github.com/plurals/pluralize) — pluralisation helpers.
 - [Vite](https://github.com/vitejs/vite) — development server and production bundler.
 

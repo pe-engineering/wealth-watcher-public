@@ -43,7 +43,7 @@ test('v2 flow renders SVG, mobile and accessible equivalents with group actions'
     assert.match(target.innerHTML, /data-budget-flow-mobile/);
     assert.match(target.innerHTML, /data-budget-flow-accessible/);
     assert.match(target.innerHTML, /data-budget-v2-flow-action="group" data-budget-group="bills"/);
-    assert.match(target.innerHTML, /class="budget-v2-flow-mobile-source" style="--budget-flow-accent: #06b6d4"/);
+    assert.match(target.innerHTML, /class="budget-v2-flow-mobile-source" style="--budget-flow-accent: #8d9aab"/);
     assert.match(target.innerHTML, /<li style="--budget-flow-accent: #ef4444"><button/);
     assert.match(target.innerHTML, /Bills <tspan class="budget-flow-svg-value obfuscate-val">\(£1800\.00\)<\/tspan>/);
     assert.match(target.innerHTML, /Bills <strong class="budget-flow-inline-value obfuscate-val">\(£1800\.00\)<\/strong>/);
@@ -192,4 +192,25 @@ test('v2 flow expands its canvas for large item lists', () => {
     const lastRect = targetRects.at(-1);
     assert.ok(Number(lastRect[1]) + Number(lastRect[2]) < svgHeight);
     assert.doesNotMatch(target.innerHTML, /y="-/);
+});
+
+test('v2 flow shows a breadcrumb trail and draws unallocated money as a hatched band', () => {
+    const target = createTarget();
+    renderBudgetV2Flow(target, model('overview', [
+        { label: 'Bills', value: 2500, color: '#3a9fdc', action: { type: 'group', groupId: 'bills' } },
+        { label: 'Unallocated', value: 500, color: '#4fd1c5', unallocated: true, action: null }
+    ]), { formatter: value => `£${value.toFixed(2)}` });
+
+    assert.match(target.innerHTML, /class="budget-flow-breadcrumb" aria-current="step">All groups</);
+    assert.match(target.innerHTML, /budget-v2-flow-link is-unallocated/);
+    assert.match(target.innerHTML, /budget-v2-flow-link-hatch[^>]+stroke-dasharray/);
+    assert.match(target.innerHTML, /budget-v2-flow-node-group is-unallocated/);
+
+    const nested = createTarget();
+    renderBudgetV2Flow(nested, { ...model('item', [{ label: 'Mortgage', value: 1600, color: '#3a9fdc' }], { label: 'Bills · Home', value: 1600 }), categoryName: 'Home' }, {
+        formatter: value => `£${value.toFixed(2)}`
+    });
+    assert.match(nested.innerHTML, /data-budget-v2-flow-navigation="all">All groups</);
+    assert.match(nested.innerHTML, /data-budget-v2-flow-navigation="back" aria-label="Back to Bills categories">Bills</);
+    assert.match(nested.innerHTML, /aria-current="step">Home</);
 });

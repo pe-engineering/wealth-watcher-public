@@ -4,6 +4,18 @@ All notable changes to this project will be documented here.
 
 The latest stable release is `v0.16.0`. Changes that have not yet been released are grouped under `Unreleased`.
 
+## Unreleased
+
+- Redesign the whole interface on a new design system: calmer dark surfaces with hairline borders, one teal accent for actions, self-hosted Inter and Inter Tight fonts with tabular figures, a slimmer navigation bar, a brief launch splash in place of the boot animation, and restyled modals, flyouts, forms and toasts.
+- Dashboard: lead with net worth and a new net worth chart on a fitted scale, add Allocation, What moved and compact FIRE panels, and show holdings as collapsible groups with archive moved into a ⋯ menu and a loan-to-value bar for property.
+- History and Calendar: titles state the period's finding, History gains a single data table and a fitted chart with high and low marked, and Calendar shades days by size of move, shows the change since the last snapshot after a gap, and opens a day detail panel.
+- Forecast and FIRE Tracker: titles state the projected result; Forecast adds an assumptions panel, a target marker, an unsaved monthly-contribution what-if and a year-by-year table; FIRE adds a category-split progress bar, the target shown as a worked sum, and unsaved withdrawal-rate and property what-ifs.
+- Budget: the title states the unallocated amount, the flow sits beside a ranked breakdown with breadcrumb drill-down, unallocated income gets an "Assign to savings" action, and the plan becomes collapsible groups with actions in ⋯ menus.
+- Settings: add a section list with status and a "Find a setting" filter, one consistent row layout, an assets list with actions in ⋯ menus, and an About section linking to the restyled Application page.
+- New installations get colour-blind-checked default category colours; colours already saved are unchanged. The public demo now uses the same palette, which also corrects swapped Investments and Cash colours.
+- Fix two date-dependent demo tests that failed when run on the first of the month or in December.
+- No database migration or configuration change is required.
+
 ## 0.16.0 - 2026-10-23
 
 - Add a red Mortgage value line alongside property value and equity on the Dashboard Properties chart.

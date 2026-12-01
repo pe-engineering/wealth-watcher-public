@@ -1,0 +1,160 @@
+/* fire page layer (design system v2). Loaded after style.css.
+   The tracker reads as a worked statement: one progress meter split by
+   category, the target as a sum, income against the target, then milestones. */
+
+#fire-view .fire-page-head .ww-page-title { max-width: 24ch; }
+#fire-view .fire-dashboard { display: grid; gap: 16px; max-width: none; margin: 0; }
+
+#fire-view .fire-what-if-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 10px 14px;
+    border: 1px solid #1e4642;
+    border-radius: var(--radius);
+    background: #10262a;
+    color: #bfeee7;
+    font-size: 0.875rem;
+}
+
+/* Meter */
+#fire-view .fire-meter-panel { padding: 22px 24px; }
+#fire-view .fire-meter-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+#fire-view .fire-meter-top .ww-panel-title { margin: 0; }
+#fire-view .fire-meter-of { color: var(--muted); font-size: 0.9375rem; }
+#fire-view .fire-meter-of #fire-current-assets { color: var(--ink); font-weight: 600; }
+#fire-view .fire-meter {
+    position: relative;
+    height: 56px;
+    border-radius: 10px;
+    background: repeating-linear-gradient(135deg, var(--line-soft) 0 6px, #161e29 6px 12px);
+    overflow: hidden;
+}
+#fire-view .fire-meter-fill { display: flex; gap: 2px; height: 100%; width: 0; max-width: 100%; transition: width 0.35s ease; }
+#fire-view .fire-meter-fill i { display: block; flex-basis: 0; min-width: 2px; height: 100%; }
+#fire-view .fire-meter-ticks { position: relative; height: 30px; margin-top: 6px; color: var(--faint); font-size: 0.75rem; }
+#fire-view .fire-meter-ticks > span { position: absolute; top: 0; padding-top: 8px; transform: translateX(-50%); white-space: nowrap; }
+#fire-view .fire-meter-ticks > span::before { content: ""; position: absolute; top: -6px; left: 50%; width: 1px; height: 10px; background: var(--line); }
+#fire-view .fire-meter-ticks > span:first-child { transform: none; }
+#fire-view .fire-meter-ticks > span:first-child::before { left: 0; }
+#fire-view .fire-meter-ticks > span:last-child { transform: translateX(-100%); }
+#fire-view .fire-meter-ticks > span:last-child::before { left: auto; right: 0; }
+#fire-view .fire-meter-legend { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-top: 4px; font-size: 0.875rem; }
+#fire-view .fire-legend-item { display: inline-flex; align-items: center; gap: 2px; }
+#fire-view .fire-legend-item em { margin-left: 6px; color: var(--muted); font-style: normal; }
+#fire-view .fire-legend-item.is-off { opacity: 0.55; text-decoration: line-through; }
+#fire-view .fire-what-if-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+    color: var(--muted);
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+#fire-view .fire-what-if-toggle input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+#fire-view .fire-what-if-toggle small { margin-left: auto; color: var(--faint); font-size: 0.75rem; }
+#fire-view .fire-stat-row { margin-top: 16px; }
+#fire-view .fire-stat-row small { display: block; }
+
+/* Target and income panels */
+#fire-view .fire-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+#fire-view .fire-sum { display: grid; grid-template-columns: 1.2em minmax(0, 1fr) auto; gap: 8px 12px; align-items: baseline; font-size: 0.9375rem; }
+#fire-view .fire-sum-row { display: contents; }
+#fire-view .fire-sum-op { color: var(--faint); text-align: right; }
+#fire-view .fire-sum-label { color: var(--muted); }
+#fire-view .fire-sum b { font-family: var(--font-figure); font-size: 1.0625rem; font-weight: 600; text-align: right; }
+#fire-view .fire-sum .fire-sum-result { padding-top: 10px; border-top: 1px solid var(--line); }
+#fire-view .fire-sum b.fire-sum-result { color: var(--accent); font-size: 1.375rem; }
+#fire-view .fire-swr { margin-top: 18px; }
+#fire-view .fire-swr h3 { margin: 0 0 2px; color: var(--ink); font-size: 0.875rem; font-weight: 600; }
+#fire-view .fire-swr-hint { margin: 0 0 8px; color: var(--muted); font-size: 0.8125rem; }
+#fire-view .fire-swr-options { display: grid; gap: 2px; }
+#fire-view .fire-swr-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr) 5.25rem 3rem;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: 40px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--ink);
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+    cursor: pointer;
+}
+#fire-view .fire-swr-row:hover { background: var(--raised); }
+#fire-view .fire-swr-row[aria-pressed="true"] { background: #10262a; box-shadow: inset 0 0 0 1px #1e4642; }
+#fire-view .fire-swr-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+#fire-view .fire-swr-row small { margin-left: 6px; color: var(--faint); font-size: 0.6875rem; }
+#fire-view .fire-swr-row > span:nth-child(n+3) { text-align: right; }
+#fire-view .fire-swr-bar { height: 6px; border-radius: 3px; background: var(--line-soft); overflow: hidden; }
+#fire-view .fire-swr-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+#fire-view .fire-sum-note { margin: 10px 0 0; color: var(--muted); font-size: 0.8125rem; }
+#fire-view .ww-link-button { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; }
+#fire-view .ww-link-button:hover { text-decoration: underline; }
+
+#fire-view .fire-income { display: grid; gap: 14px; }
+#fire-view .fire-income-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; font-size: 0.875rem; }
+#fire-view .fire-income-top > span { color: var(--muted); }
+#fire-view .fire-income-top b { font-family: var(--font-figure); font-size: 1.125rem; font-weight: 600; }
+#fire-view .fire-income-bar { height: 28px; border-radius: 7px; background: var(--line-soft); overflow: hidden; }
+#fire-view .fire-income-bar i { display: block; height: 100%; width: 0; border-radius: 7px; background: var(--accent); transition: width 0.35s ease; }
+#fire-view .fire-income-bar-target i { width: 100%; background: var(--line); }
+#fire-view .fire-income-gap { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--raised); font-size: 0.875rem; }
+
+/* Property insight and milestones */
+#fire-view .fire-property-insight { border-color: #3a3418; background: #17170f; }
+#fire-view .fire-property-insight .ww-panel-title { color: #f3d48a; }
+#fire-view .fire-property-insight p { margin: 0; color: #d9cfae; font-size: 0.875rem; }
+#fire-view .fire-milestones-empty { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
+#fire-view .fire-milestones-empty p { margin: 0; color: var(--muted); font-size: 0.875rem; }
+#fire-view .fire-milestones-empty .action-btn { text-decoration: none; }
+#fire-view .fire-milestone-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; padding: 0; list-style: none; }
+#fire-view .fire-milestone { display: inline-flex; align-items: baseline; gap: 8px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 0.875rem; }
+#fire-view .fire-milestone small { color: var(--faint); font-size: 0.75rem; }
+#fire-view .fire-milestone.is-reached { border-color: #1e4642; background: #10262a; }
+#fire-view .fire-milestone.is-reached small { color: var(--accent); }
+#fire-view .fire-milestone.is-next { border-color: var(--accent); }
+#fire-view .fire-milestone-next { margin: 0 0 8px; color: var(--muted); font-size: 0.875rem; }
+
+@media (max-width: 800px) {
+    #fire-view .fire-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+    #fire-view .fire-meter-panel { padding: 16px; }
+    #fire-view .fire-meter { height: 40px; }
+    #fire-view .fire-meter-ticks > span:nth-child(2),
+    #fire-view .fire-meter-ticks > span:nth-child(4) { display: none; }
+    #fire-view .fire-milestones-empty { grid-template-columns: minmax(0, 1fr); }
+    #fire-view .fire-swr-row { grid-template-columns: 4rem minmax(0, 1fr) 4.5rem 2.5rem; gap: 8px; }
+    #fire-view .fire-what-if-toggle small { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #fire-view .fire-meter-fill, #fire-view .fire-income-bar i { transition: none; }
+}
+
+#fire-view .ww-page-actions a, #forecast-view .ww-page-actions a { text-decoration: none; }
+
+/* Narrow screens: the legacy mobile header rule stacks the head as a column,
+   so the shared flex-basis would turn into a fixed height. */
+@media (max-width: 768px) {
+    #fire-view .ww-page-head > :first-child,
+    #forecast-view .ww-page-head > :first-child { flex: 0 0 auto; width: 100%; }
+    #fire-view .ww-page-actions,
+    #forecast-view .ww-page-actions { width: 100%; }
+    #fire-view .ww-page-actions .action-btn,
+    #forecast-view .ww-page-actions .action-btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 640px) {
+    #fire-view .fire-stat-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #fire-view .fire-stat-row .ww-stat:nth-child(3) { grid-column: 1 / -1; padding-left: 0; border-left: 0; border-top: 1px solid var(--line-soft); }
+}

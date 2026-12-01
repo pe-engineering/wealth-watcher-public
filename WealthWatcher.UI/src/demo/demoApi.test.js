@@ -686,7 +686,10 @@ test('forecast applies linked contributions using their configured cadence', asy
     const monthly = await (await makeForecast([{ amount: 100, assetId: 'asset-isa', cadence: 'monthly' }])).json();
     const quarterly = await (await makeForecast([{ amount: 100, assetId: 'asset-isa', cadence: 'quarterly' }])).json();
     const annually = await (await makeForecast([{ amount: 1200, assetId: 'asset-isa', cadence: 'annually' }])).json();
-    const baselineJanuary = baseline.Projection.find((point, index) => index > 0 && point.Date.endsWith('-01-01'))
+    // Compare a January at least six months out. When today is in December the
+    // first January is month one, where every cadence has paid exactly once and
+    // the totals are equal, so the comparison would depend on the run date.
+    const baselineJanuary = baseline.Projection.find((point, index) => index >= 6 && point.Date.endsWith('-01-01'))
         || baseline.Projection.at(-1);
     const monthlyJanuary = monthly.Projection.find(point => point.Date === baselineJanuary.Date);
     const quarterlyJanuary = quarterly.Projection.find(point => point.Date === baselineJanuary.Date);

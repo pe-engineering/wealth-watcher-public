@@ -254,8 +254,8 @@ test('CollapsiblePane Unit Tests', async (t) => {
     await t.test('general settings uses the standard full-width settings pane structure', () => {
         const indexHtml = readFileSync(new URL('../../index.html', import.meta.url), 'utf8');
 
-        assert.match(indexHtml, /<div class="card glass-panel collapsible-pane full-width-col" id="general-settings-pane"/);
-        assert.match(indexHtml, /id="general-settings-pane"[\s\S]*?<div class="collapsible-header">[\s\S]*?<h4 class="section-title">General Settings<\/h4>/);
+        assert.match(indexHtml, /<section class="settings-pane collapsible-pane" id="general-settings-pane" data-pane-id="general-settings"/);
+        assert.match(indexHtml, /id="general-settings-pane"[\s\S]*?<div class="collapsible-header">[\s\S]*?<h4 class="section-title">Display<\/h4>/);
         assert.match(indexHtml, /id="general-settings-pane"[\s\S]*?<div class="collapsible-content">[\s\S]*?id="general-settings-form"/);
     });
 

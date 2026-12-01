@@ -1,0 +1,135 @@
+/* Shared overlays (modals, flyouts, confirmations, toasts) for design system v2. Loaded after style.css.
+   Also restyles controls used by every page: switches, typeahead dropdowns,
+   the chart tooltip, the audit log and the flatpickr calendar. */
+
+/* --- Switch (feature toggle) --- */
+.feature-toggle { gap: 10px; color: var(--ink); font-size: 0.8125rem; font-weight: 500; }
+.feature-toggle-track { width: 40px; height: 24px; padding: 3px; border: 0; border-radius: 12px; background: var(--line); transition: background-color 0.15s; }
+.feature-toggle-thumb { width: 18px; height: 18px; background: #cfd8e3; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35); transition: transform 0.15s, background-color 0.15s; }
+.feature-toggle input:checked + .feature-toggle-track { border-color: transparent; background: var(--accent); }
+.feature-toggle input:checked + .feature-toggle-track .feature-toggle-thumb { background: #ffffff; transform: translateX(16px); }
+.feature-toggle input:focus-visible + .feature-toggle-track { outline: 2px solid var(--accent); outline-offset: 2px; }
+.feature-toggle input:disabled + .feature-toggle-track { opacity: 0.45; }
+.feature-disabled-description { border-color: var(--line); border-radius: 10px; background: var(--surface); color: var(--muted); }
+
+/* --- Centred modals --- */
+.modal-overlay { padding: 16px; }
+.modal-content { padding: 22px 24px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55); }
+.modal-content.glass-panel { background: var(--surface); }
+.modal-header { margin-bottom: 14px; gap: 12px; }
+.confirmation-message { color: var(--muted); font-size: 0.9375rem; line-height: 1.55; }
+.modal-actions { gap: 8px; margin-top: 20px; }
+.classification-edit-modal .catalog-archive-button { min-height: 36px; padding: 8px 14px; border: 1px solid #4a2a2f; border-radius: 9px; background: transparent; color: #fca5a5; font: 600 0.8125rem var(--font-text); cursor: pointer; }
+.classification-edit-modal .catalog-archive-button:hover { background: rgba(248, 113, 113, 0.08); }
+.catalog-add-button { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.catalog-add-button:hover { background: #6edbd1; }
+
+/* --- Side flyouts (entry form, budget editors) --- */
+.form-flyout-backdrop { background: rgba(3, 6, 11, 0.72); }
+.form-flyout-dialog { padding: 22px 24px; border-left: 1px solid var(--line); background: var(--surface); box-shadow: -24px 0 60px rgba(0, 0, 0, 0.45); }
+.form-flyout-dialog.glass-panel { border-radius: 0; background: var(--surface); }
+.form-flyout-header { padding-bottom: 14px; border-bottom: 1px solid var(--line-soft); }
+.entry-form-flyout-dialog form { gap: 4px; }
+.submit-btn { min-height: 44px; padding: 10px 16px; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 600 0.9375rem var(--font-text); transition: background-color 0.15s; }
+.submit-btn:hover { opacity: 1; background: #6edbd1; }
+.submit-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.submit-btn:disabled { opacity: 0.6; cursor: progress; }
+
+/* Shared form controls inside overlays */
+.form-group select,
+.integration-select,
+.catalog-field input,
+.catalog-field select,
+.catalog-field textarea { border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink); font-family: var(--font-text); }
+.form-group select:focus,
+.integration-select:focus,
+.catalog-field input:focus,
+.catalog-field select:focus,
+.catalog-field textarea:focus { border-color: var(--accent); outline: 0; box-shadow: 0 0 0 3px var(--accent-soft); }
+.catalog-field > span { color: var(--muted); font-size: 0.8125rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.catalog-field input[type="color"] { padding: 2px; }
+
+/* --- Typeahead / custom dropdowns --- */
+.custom-dropdown,
+.asset-typeahead-options,
+.catalog-filter-options { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.dropdown-item { color: var(--ink); font-size: 0.875rem; }
+.dropdown-item:hover,
+.dropdown-item.focused { background: var(--line); }
+.dropdown-empty { color: var(--muted); font-style: normal; }
+.integration-asset-options { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
+.asset-typeahead-search:focus,
+.integration-asset-search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.asset-typeahead-option,
+.integration-asset-option { border-radius: 7px; font-size: 0.875rem; }
+.asset-typeahead-option:hover,
+.asset-typeahead-option.is-focused,
+.integration-asset-option:hover,
+.integration-asset-option.is-focused { background: var(--line); }
+.asset-typeahead-option[aria-selected="true"],
+.integration-asset-option[aria-selected="true"] { color: var(--accent); }
+.asset-typeahead-option-create,
+.integration-asset-option-create { border-bottom-color: var(--line); color: var(--accent); }
+
+/* --- Chart tooltip (custom HTML tooltip) --- */
+.custom-tooltip { border: 1px solid var(--line); border-radius: 10px; background: var(--raised); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); color: var(--ink); font-family: var(--font-text); font-size: 0.8125rem; }
+
+/* --- Audit log --- */
+.modal-content.audit-panel { max-width: 860px; }
+.audit-table-container { margin: 0 -24px; overflow-x: auto; border-top: 1px solid var(--line-soft); }
+.audit-table { font-size: 0.875rem; }
+.audit-table th { padding: 10px 24px; border-bottom: 1px solid var(--line-soft); color: var(--faint); font-size: 0.75rem; font-weight: 500; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.audit-table td { padding: 10px 24px; border-bottom: 1px solid var(--line-soft); color: var(--ink); }
+.audit-table tbody tr:hover { background: var(--raised); }
+.pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; color: var(--muted); font-size: 0.8125rem; }
+.pagination button { min-height: 36px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 600 0.8125rem var(--font-text); }
+.pagination button:hover:not(:disabled) { background: var(--raised); }
+
+/* --- Toasts --- */
+.ww-toast { border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 12px; background: var(--raised); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); }
+.ww-toast--success { border-left-color: var(--up); }
+.ww-toast--error,
+.ww-toast--danger { border-left-color: var(--down); }
+.ww-toast--warning { border-left-color: var(--warn); }
+.ww-toast-title { color: var(--ink); font-weight: 600; }
+.ww-toast-message { color: var(--muted); }
+.ww-toast-dismiss { width: 28px; height: 28px; border-radius: 7px; }
+.ww-toast-dismiss:hover,
+.ww-toast-dismiss:focus-visible { background: var(--line); }
+@media (max-width: 768px) {
+    .ww-toast-region { bottom: calc(80px + env(safe-area-inset-bottom)); }
+}
+
+/* --- flatpickr (dark theme tuned to the tokens) --- */
+.flatpickr-calendar { border: 1px solid var(--line); border-radius: 12px; background: var(--raised); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5); font-family: var(--font-text); }
+.flatpickr-calendar.arrowTop::before,
+.flatpickr-calendar.arrowTop::after { border-bottom-color: var(--line); }
+.flatpickr-calendar.arrowBottom::before,
+.flatpickr-calendar.arrowBottom::after { border-top-color: var(--line); }
+.flatpickr-months .flatpickr-month,
+.flatpickr-current-month .flatpickr-monthDropdown-months,
+span.flatpickr-weekday,
+.flatpickr-weekdays { background: transparent; color: var(--ink); fill: var(--ink); }
+.flatpickr-current-month .flatpickr-monthDropdown-months .flatpickr-monthDropdown-month { background: var(--raised); }
+span.flatpickr-weekday { color: var(--faint); font-weight: 500; }
+.flatpickr-day { color: var(--ink); border-radius: 8px; }
+.flatpickr-day:hover,
+.flatpickr-day:focus { border-color: var(--line); background: var(--line); }
+.flatpickr-day.today { border-color: var(--accent); }
+.flatpickr-day.selected,
+.flatpickr-day.selected:hover,
+.flatpickr-day.startRange,
+.flatpickr-day.endRange { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.flatpickr-day.prevMonthDay,
+.flatpickr-day.nextMonthDay,
+.flatpickr-day.flatpickr-disabled { color: var(--faint); }
+.flatpickr-months .flatpickr-prev-month:hover svg,
+.flatpickr-months .flatpickr-next-month:hover svg { fill: var(--accent); }
+
+@media (prefers-reduced-motion: reduce) {
+    .feature-toggle-track,
+    .feature-toggle-thumb,
+    .submit-btn { transition: none; }
+}
+
+a.action-btn { text-decoration: none; }

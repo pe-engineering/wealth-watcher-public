@@ -324,7 +324,8 @@ export const CALENDAR_DOM_IDS = Object.freeze({
     nextButton: 'calendar-next-month',
     status: 'calendar-status',
     monthComparison: 'calendar-month-comparison',
-    grid: 'calendar-grid'
+    grid: 'calendar-grid',
+    thisMonthButton: 'calendar-this-month'
 });
 
 const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -338,12 +339,15 @@ let calendarViewState = {
     observedDates: new Set(),
     days: [],
     monthComparison: null,
+    selectedDateKey: null,
     status: 'loading',
     error: null
 };
 
 let boundPreviousButton = null;
 let boundNextButton = null;
+let boundThisMonthButton = null;
+let boundGrid = null;
 let boundCalendarRetryButton = null;
 const calendarRequests = createPageRequestController();
 
@@ -356,7 +360,8 @@ function getCalendarElements() {
         nextButton: document.getElementById(CALENDAR_DOM_IDS.nextButton),
         status: document.getElementById(CALENDAR_DOM_IDS.status),
         monthComparison: document.getElementById(CALENDAR_DOM_IDS.monthComparison),
-        grid: document.getElementById(CALENDAR_DOM_IDS.grid)
+        grid: document.getElementById(CALENDAR_DOM_IDS.grid),
+        thisMonthButton: document.getElementById(CALENDAR_DOM_IDS.thisMonthButton)
     };
 }
 
@@ -407,7 +412,7 @@ function getStatusMessage() {
         return 'Unable to load wealth data. Please try again.';
     }
 
-    return 'Daily change vs previous day';
+    return 'Daily change in net worth since the previous recorded snapshot.';
 }
 
 function renderMonthComparison(elements) {
@@ -427,24 +432,7 @@ function renderMonthComparison(elements) {
         return;
     }
 
-    const serverComparison = calendarViewState.monthComparison;
-    const comparison = serverComparison
-        ? {
-            available: serverComparison.Available ?? serverComparison.available ?? false,
-            currentDateKey: serverComparison.CurrentDate ?? serverComparison.currentDateKey ?? null,
-            currentTotal: serverComparison.CurrentTotal ?? serverComparison.currentTotal ?? null,
-            previousDateKey: serverComparison.PreviousDate ?? serverComparison.previousDateKey ?? null,
-            previousTotal: serverComparison.PreviousTotal ?? serverComparison.previousTotal ?? null,
-            previousMonth: moveMonth(calendarViewState.currentMonth, -1),
-            delta: serverComparison.Change ?? serverComparison.delta ?? null,
-            percentage: serverComparison.Percentage ?? serverComparison.percentage ?? null
-        }
-        : calculateMonthComparison(
-            calendarViewState.currentMonth,
-            calendarViewState.totals,
-            calendarViewState.observedDates,
-            calendarViewState.currentDate
-        );
+    const comparison = getCalendarMonthComparison();
 
     if (!comparison.available) {
         elements.monthComparison.textContent = 'No previous month baseline';
@@ -478,50 +466,81 @@ function renderMonthComparison(elements) {
     elements.monthComparison.hidden = false;
 }
 
-function renderCalendarCell(cell) {
+function getUnavailableReason(cell) {
+    if (cell.isFuture) return 'Future date';
+    if (!cell.hasObservation) return 'No snapshot recorded';
+    if (cell.hasTotal) return 'Previous day snapshot unavailable';
+    return 'No wealth data';
+}
+
+function renderCalendarCell(cell, { heatScale = 0, selectedDateKey = null } = {}) {
     if (cell.type === 'placeholder') {
         return '<div class="calendar-cell calendar-placeholder" aria-hidden="true"></div>';
     }
 
     const safeDateKey = escapeHtml(cell.dateKey);
+    const selected = cell.dateKey === selectedDateKey;
+    const selection = `aria-pressed="${selected}" tabindex="${selected ? 0 : -1}"`;
     const dayLabel = `<time class="calendar-day-number" datetime="${safeDateKey}">${escapeHtml(cell.day)}</time>`;
     if (!cell.change.available) {
-        const unavailableReason = cell.isFuture
-            ? 'Future date'
-            : !cell.hasObservation
-                ? 'No snapshot recorded'
-                : cell.hasTotal
-                    ? 'Previous day snapshot unavailable'
-                    : 'No wealth data';
+        const unavailableReason = getUnavailableReason(cell);
+        const kind = cell.isFuture ? 'calendar-day-future' : !cell.hasObservation ? 'calendar-day-missing' : 'calendar-day-unobserved';
 
         return `
-            <div class="calendar-cell calendar-day calendar-day-unavailable" role="gridcell" data-date="${safeDateKey}" aria-label="${safeDateKey}: ${escapeHtml(unavailableReason)}">
+            <button type="button" class="calendar-cell calendar-day calendar-day-unavailable ${kind}" role="gridcell" data-date="${safeDateKey}" aria-label="${safeDateKey}: ${escapeHtml(unavailableReason)}" ${selection}${cell.isFuture ? ' disabled' : ''}>
                 ${dayLabel}
-                <span class="calendar-change-unavailable" aria-label="${escapeHtml(unavailableReason)}">—</span>
-            </div>`;
+                <span class="calendar-change-unavailable" aria-hidden="true">${cell.isFuture ? '' : '—'}</span>
+            </button>`;
     }
 
     const formattedChange = formatDailyChange(cell.change);
     const changeClass = cell.state === 'gain'
-        ? 'text-green'
+        ? 'ww-up'
         : cell.state === 'loss'
-            ? 'text-red'
+            ? 'ww-down'
             : 'calendar-change-neutral';
+    const heat = heatScale > 0 ? Math.min(1, Math.abs(cell.change.percentage) / heatScale) : 0;
+    const gapClass = cell.change.sinceGap ? ' calendar-day-gap' : '';
+    const since = cell.change.sinceGap ? ` since ${formatShortDate(cell.change.previousDateKey, { day: 'numeric', month: 'short', year: 'numeric' })}` : '';
 
     return `
-        <div class="calendar-cell calendar-day calendar-day-${cell.state}" role="gridcell" data-date="${safeDateKey}" aria-label="${safeDateKey}: ${formattedChange.amount}, ${formattedChange.percentage}">
+        <button type="button" class="calendar-cell calendar-day calendar-day-${cell.state}${gapClass}" role="gridcell" data-date="${safeDateKey}" style="--calendar-heat: ${heat.toFixed(3)}" aria-label="${safeDateKey}: ${formattedChange.amount}${escapeHtml(since)}, ${formattedChange.percentage}" ${selection}>
             ${dayLabel}
-            <div class="calendar-change ${changeClass}">
+            <span class="calendar-change ${changeClass}">
                 <span class="calendar-change-amount obfuscate-val">${formattedChange.amount}</span>
                 <span class="calendar-change-percentage obfuscate-val">${formattedChange.percentage}</span>
-            </div>
+            </span>
+        </button>`;
+}
+
+function renderCalendarWeekTotal(weekCells) {
+    const moves = weekCells.filter(cell => cell.type === 'day' && cell.change?.available);
+    if (!moves.length) {
+        return '<div class="calendar-week-total calendar-week-total-empty" role="gridcell" aria-label="No changes this week"><span>—</span></div>';
+    }
+    const total = moves.reduce((sum, cell) => sum + cell.change.delta, 0);
+    const direction = total > 0 ? 'ww-up' : total < 0 ? 'ww-down' : '';
+    const amount = formatSignedWholePounds(total);
+    return `
+        <div class="calendar-week-total ${direction}" role="gridcell" aria-label="Week total: ${amount}">
+            <span class="obfuscate-val">${amount}</span>
+            <small>${moves.length} ${moves.length === 1 ? 'change' : 'changes'}</small>
         </div>`;
+}
+
+function renderCalendarCells(cells, options = {}) {
+    const rows = [];
+    for (let index = 0; index < cells.length; index += 7) {
+        const week = cells.slice(index, index + 7);
+        rows.push(week.map(cell => renderCalendarCell(cell, options)).join('') + renderCalendarWeekTotal(week));
+    }
+    return rows.join('');
 }
 
 function renderCalendarWeekdayHeadings() {
     return WEEKDAY_LABELS.map(day =>
         `<div class="calendar-weekday" role="columnheader" aria-label="${day}">${day}</div>`
-    ).join('');
+    ).join('') + '<div class="calendar-week-heading" role="columnheader">Week</div>';
 }
 
 function renderCalendarSkeleton(monthLabel) {
@@ -533,14 +552,15 @@ function renderCalendarSkeleton(monthLabel) {
         calendarViewState.currentDate,
         new Set()
     );
-    const cells = month.cells.map(cell => cell.type === 'placeholder'
+    const cells = month.cells.map((cell, index) => (cell.type === 'placeholder'
         ? '<div class="calendar-skeleton-cell calendar-skeleton-placeholder" aria-hidden="true"></div>'
         : `
             <div class="calendar-skeleton-cell" aria-hidden="true">
                 <span class="skeleton skeleton-calendar-number"></span>
                 <span class="skeleton skeleton-calendar-value"></span>
                 <span class="skeleton skeleton-calendar-change"></span>
-            </div>`
+            </div>`)
+        + (index % 7 === 6 ? '<div class="calendar-week-total calendar-week-skeleton" aria-hidden="true"></div>' : '')
     ).join('');
 
     return `
@@ -565,6 +585,11 @@ function updateCalendarControls(elements) {
     if (elements.nextButton) {
         elements.nextButton.disabled = nextDisabled;
         elements.nextButton.setAttribute('aria-disabled', String(nextDisabled));
+    }
+
+    if (elements.thisMonthButton) {
+        elements.thisMonthButton.disabled = nextDisabled;
+        elements.thisMonthButton.setAttribute?.('aria-disabled', String(nextDisabled));
     }
 }
 
@@ -609,6 +634,258 @@ function applyServerCalendarDays(month) {
             };
         })
     };
+}
+
+function getCellState(change) {
+    if (!change.available) return 'unavailable';
+    if (change.delta > 0) return 'gain';
+    if (change.delta < 0) return 'loss';
+    return 'neutral';
+}
+
+/**
+ * Fills observed days that have no snapshot on the previous calendar day with
+ * the change since the most recent earlier snapshot. Sparse recording (every
+ * few days) then still reads as a calendar of movements. `baseline` is the
+ * last observed point before the month (the month comparison's previous
+ * point), so the first snapshot of a month also gets a change.
+ */
+export function applySnapshotGapChanges(month, baseline = null) {
+    let lastObserved = baseline && parseCalendarDateKey(baseline.dateKey) && Number.isFinite(Number(baseline.total))
+        ? { dateKey: baseline.dateKey, total: Number(baseline.total) }
+        : null;
+
+    return {
+        ...month,
+        cells: month.cells.map(cell => {
+            if (cell.type !== 'day' || cell.isFuture || !cell.hasObservation || !Number.isFinite(cell.total)) {
+                return cell;
+            }
+
+            let next = cell;
+            if (!cell.change.available && lastObserved && lastObserved.dateKey < cell.dateKey) {
+                const delta = cell.total - lastObserved.total;
+                const percentage = lastObserved.total === 0 ? 0 : (delta / lastObserved.total) * 100;
+                const change = {
+                    available: true,
+                    delta,
+                    percentage: Number.isFinite(percentage) ? percentage : 0,
+                    previousDateKey: lastObserved.dateKey,
+                    previousTotal: lastObserved.total,
+                    sinceGap: true
+                };
+                next = { ...cell, change, state: getCellState(change) };
+            }
+            lastObserved = { dateKey: cell.dateKey, total: cell.total };
+            return next;
+        })
+    };
+}
+
+function getCalendarMonthComparison() {
+    const serverComparison = calendarViewState.monthComparison;
+    if (serverComparison) {
+        return {
+            available: serverComparison.Available ?? serverComparison.available ?? false,
+            currentDateKey: serverComparison.CurrentDate ?? serverComparison.currentDateKey ?? null,
+            currentTotal: serverComparison.CurrentTotal ?? serverComparison.currentTotal ?? null,
+            previousDateKey: serverComparison.PreviousDate ?? serverComparison.previousDateKey ?? null,
+            previousTotal: serverComparison.PreviousTotal ?? serverComparison.previousTotal ?? null,
+            previousMonth: moveMonth(calendarViewState.currentMonth, -1),
+            delta: serverComparison.Change ?? serverComparison.delta ?? null,
+            percentage: serverComparison.Percentage ?? serverComparison.percentage ?? null
+        };
+    }
+
+    return calculateMonthComparison(
+        calendarViewState.currentMonth,
+        calendarViewState.totals,
+        calendarViewState.observedDates,
+        calendarViewState.currentDate
+    );
+}
+
+function buildRenderedMonth() {
+    const { currentMonth } = calendarViewState;
+    const month = applyServerCalendarDays(buildCalendarMonth(
+        currentMonth.year,
+        currentMonth.monthIndex,
+        calendarViewState.totals,
+        calendarViewState.currentDate,
+        calendarViewState.observedDates
+    ));
+    const comparison = getCalendarMonthComparison();
+    const baseline = comparison.previousDateKey && comparison.previousTotal !== null
+        ? { dateKey: comparison.previousDateKey, total: comparison.previousTotal }
+        : null;
+    return applySnapshotGapChanges(month, baseline);
+}
+
+function formatShortDate(dateKey, options = { weekday: 'short', day: 'numeric', month: 'short' }) {
+    const parts = parseCalendarDateKey(dateKey);
+    if (!parts) return '';
+    return new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' })
+        .format(new Date(Date.UTC(parts.year, parts.monthIndex, parts.day)));
+}
+
+const wholePoundFormatter = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+
+function formatSignedWholePounds(value) {
+    if (!Number.isFinite(value)) return '—';
+    const sign = value > 0 ? '+' : value < 0 ? '-' : '';
+    return `${sign}${wholePoundFormatter.format(Math.abs(value))}`;
+}
+
+/**
+ * Summarises the rendered month: the title finding, up and down days, and the
+ * best and worst day. Only days with an available change count.
+ */
+export function summarizeCalendarMonth(month, comparison, { isCurrentMonth = false, monthLabel = '', previousMonthLabel = '' } = {}) {
+    const moves = month.cells.filter(cell => cell.type === 'day' && cell.change?.available);
+    const upDays = moves.filter(cell => cell.change.delta > 0).length;
+    const downDays = moves.filter(cell => cell.change.delta < 0).length;
+    const best = moves.reduce((winner, cell) => (!winner || cell.change.delta > winner.change.delta ? cell : winner), null);
+    const worst = moves.reduce((loser, cell) => (!loser || cell.change.delta < loser.change.delta ? cell : loser), null);
+    const monthName = monthLabel.split(' ')[0] || monthLabel;
+    const previousName = previousMonthLabel.split(' ')[0] || previousMonthLabel;
+
+    let title = monthLabel;
+    let amount = null;
+    if (comparison?.available && Number.isFinite(comparison.delta)) {
+        amount = Math.abs(comparison.delta);
+        if (comparison.delta === 0) {
+            title = isCurrentMonth ? `${monthName} is level with ${previousName} so far` : `${monthName} closed level with ${previousName}`;
+            amount = null;
+        } else {
+            const relation = comparison.delta > 0 ? 'ahead of' : 'behind';
+            title = isCurrentMonth
+                ? `${monthName} is {amount} ${relation} ${previousName} so far`
+                : `${monthName} closed {amount} ${relation} ${previousName}`;
+        }
+    }
+
+    return {
+        title,
+        amount,
+        direction: !comparison?.available ? 'flat' : comparison.delta > 0 ? 'up' : comparison.delta < 0 ? 'down' : 'flat',
+        upDays,
+        downDays,
+        best: best && best.change.delta > 0 ? best : null,
+        worst: worst && worst.change.delta < 0 ? worst : null
+    };
+}
+
+function setCalendarText(id, value) {
+    if (typeof document === 'undefined') return;
+    const element = document.getElementById(id);
+    if (element) element.textContent = value;
+}
+
+function renderCalendarSummary(month) {
+    if (typeof document === 'undefined') return;
+    const { currentMonth, currentBrowserMonth } = calendarViewState;
+    const comparison = getCalendarMonthComparison();
+    const summary = summarizeCalendarMonth(month, comparison, {
+        isCurrentMonth: Boolean(currentBrowserMonth) && compareMonths(currentMonth, currentBrowserMonth) === 0,
+        monthLabel: formatMonthLabel(currentMonth),
+        previousMonthLabel: formatMonthLabel(moveMonth(currentMonth, -1))
+    });
+
+    const finding = document.getElementById('calendar-finding');
+    if (finding) {
+        const amountMarkup = summary.amount === null
+            ? ''
+            : `<span class="obfuscate-val ww-num">${escapeHtml(wholePoundFormatter.format(summary.amount))}</span>`;
+        finding.innerHTML = escapeHtml(summary.title).replace('{amount}', amountMarkup);
+    }
+
+    setCalendarText('calendar-up-days', String(summary.upDays));
+    setCalendarText('calendar-down-days', String(summary.downDays));
+    const recorded = summary.upDays + summary.downDays;
+    setCalendarText('calendar-days-caption', recorded ? `of ${month.cells.filter(cell => cell.type === 'day' && cell.change?.available).length} days with a change` : 'No changes yet');
+    setCalendarText('calendar-best-day', summary.best ? formatSignedWholePounds(summary.best.change.delta) : '—');
+    setCalendarText('calendar-best-day-date', summary.best ? formatShortDate(summary.best.dateKey) : 'No rising days');
+    setCalendarText('calendar-worst-day', summary.worst ? formatSignedWholePounds(summary.worst.change.delta) : '—');
+    setCalendarText('calendar-worst-day-date', summary.worst ? formatShortDate(summary.worst.dateKey) : 'No falling days');
+}
+
+function getDefaultSelectedDateKey(month) {
+    const days = month.cells.filter(cell => cell.type === 'day');
+    const selected = calendarViewState.selectedDateKey;
+    if (selected && days.some(cell => cell.dateKey === selected && !cell.isFuture)) return selected;
+    const latestMove = [...days].reverse().find(cell => cell.change?.available);
+    if (latestMove) return latestMove.dateKey;
+    const latestObserved = [...days].reverse().find(cell => cell.hasObservation && !cell.isFuture);
+    return latestObserved?.dateKey || null;
+}
+
+function renderCalendarDayDetail(month) {
+    if (typeof document === 'undefined') return;
+    const detail = document.getElementById('calendar-day-detail');
+    if (!detail) return;
+
+    const cell = month.cells.find(candidate => candidate.type === 'day' && candidate.dateKey === calendarViewState.selectedDateKey);
+    if (!cell) {
+        detail.innerHTML = '<p class="calendar-detail-empty">Select a day to see its change.</p>';
+        return;
+    }
+
+    const longDate = formatShortDate(cell.dateKey, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const totalMarkup = Number.isFinite(cell.total)
+        ? `<div><dt>Net worth</dt><dd class="ww-num obfuscate-val">${escapeHtml(wholePoundFormatter.format(cell.total))}</dd></div>`
+        : '';
+
+    if (!cell.change.available) {
+        const reason = getUnavailableReason(cell);
+        detail.innerHTML = `
+            <p class="calendar-detail-label">Selected day</p>
+            <h2 class="calendar-detail-date">${escapeHtml(longDate)}</h2>
+            <p class="calendar-detail-meta">${escapeHtml(reason)}</p>
+            ${totalMarkup ? `<dl class="calendar-detail-facts">${totalMarkup}</dl>` : ''}
+            <div class="calendar-detail-links"><a class="action-btn" href="#history">Open History</a></div>`;
+        return;
+    }
+
+    const formatted = formatDailyChange(cell.change);
+    const direction = cell.change.delta > 0 ? 'ww-up' : cell.change.delta < 0 ? 'ww-down' : '';
+    const since = cell.change.sinceGap
+        ? `since ${formatShortDate(cell.change.previousDateKey)}, the last snapshot before this day`
+        : 'since the previous day';
+    const previousMarkup = Number.isFinite(cell.change.previousTotal)
+        ? `<div><dt>Previous snapshot</dt><dd class="ww-num obfuscate-val">${escapeHtml(wholePoundFormatter.format(cell.change.previousTotal))}</dd></div>`
+        : '';
+
+    detail.innerHTML = `
+        <p class="calendar-detail-label">Selected day</p>
+        <h2 class="calendar-detail-date">${escapeHtml(longDate)}</h2>
+        <p class="calendar-detail-change ww-num ${direction}"><span class="obfuscate-val">${escapeHtml(formatted.amount)}</span></p>
+        <p class="calendar-detail-meta"><span class="obfuscate-val">${escapeHtml(formatted.percentage)}</span> ${escapeHtml(since)}</p>
+        <dl class="calendar-detail-facts">${totalMarkup}${previousMarkup}</dl>
+        <div class="calendar-detail-links"><a class="action-btn" href="#history">Open History</a></div>`;
+}
+
+function selectCalendarDay(dateKey, { focus = false } = {}) {
+    if (!parseCalendarDateKey(dateKey)) return;
+    calendarViewState.selectedDateKey = dateKey;
+    renderCalendarView();
+    if (!focus || typeof document === 'undefined') return;
+    const grid = document.getElementById(CALENDAR_DOM_IDS.grid);
+    grid?.querySelector?.(`[data-date="${dateKey}"]`)?.focus?.();
+}
+
+function moveCalendarSelection(dateKey, offsetDays) {
+    const parts = parseCalendarDateKey(dateKey);
+    if (!parts) return null;
+    const date = new Date(Date.UTC(parts.year, parts.monthIndex, parts.day + offsetDays));
+    const target = toDateKey(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    const { currentMonth } = calendarViewState;
+    if (date.getUTCFullYear() !== currentMonth.year || date.getUTCMonth() !== currentMonth.monthIndex) return null;
+    const todayKey = toDateKey(
+        calendarViewState.currentDate.getFullYear(),
+        calendarViewState.currentDate.getMonth(),
+        calendarViewState.currentDate.getDate()
+    );
+    return target > todayKey ? null : target;
 }
 
 function renderCalendarView() {
@@ -657,21 +934,23 @@ function renderCalendarView() {
     updateCalendarEmptyState(true);
     updateCalendarErrorState(false);
     renderMonthComparison(elements);
+    const month = buildRenderedMonth();
+    calendarViewState.selectedDateKey = getDefaultSelectedDateKey(month);
     if (elements.grid) {
-        const month = applyServerCalendarDays(buildCalendarMonth(
-            currentMonth.year,
-            currentMonth.monthIndex,
-            calendarViewState.totals,
-            calendarViewState.currentDate,
-            calendarViewState.observedDates
-        ));
+        // Shade each day relative to the month's largest move, so big days
+        // stand out before any number is read.
+        const heatScale = Math.max(0, ...month.cells
+            .filter(cell => cell.type === 'day' && cell.change?.available)
+            .map(cell => Math.abs(cell.change.percentage)));
 
         elements.grid.innerHTML = `
             <div class="calendar-grid-content" role="grid" aria-label="${escapeHtml(monthLabel)} daily portfolio changes">
                 ${renderCalendarWeekdayHeadings()}
-                ${month.cells.map(renderCalendarCell).join('')}
+                ${renderCalendarCells(month.cells, { heatScale, selectedDateKey: calendarViewState.selectedDateKey })}
             </div>`;
     }
+    renderCalendarSummary(month);
+    renderCalendarDayDetail(month);
 
     updateCalendarControls(elements);
 }
@@ -899,6 +1178,34 @@ function bindCalendarControls(elements) {
         elements.nextButton.addEventListener('click', () => changeCalendarMonth(1));
         boundNextButton = elements.nextButton;
     }
+
+    if (elements.thisMonthButton && elements.thisMonthButton !== boundThisMonthButton) {
+        elements.thisMonthButton.addEventListener('click', () => {
+            const { currentMonth, currentBrowserMonth } = calendarViewState;
+            if (!currentMonth || !currentBrowserMonth) return undefined;
+            const offset = compareMonths(currentBrowserMonth, currentMonth);
+            return offset > 0 ? changeCalendarMonth(offset) : undefined;
+        });
+        boundThisMonthButton = elements.thisMonthButton;
+    }
+
+    if (elements.grid && elements.grid !== boundGrid && typeof elements.grid.addEventListener === 'function') {
+        elements.grid.addEventListener('click', event => {
+            const day = event?.target?.closest?.('[data-date]');
+            if (!day || day.disabled) return;
+            selectCalendarDay(day.getAttribute('data-date'), { focus: true });
+        });
+        elements.grid.addEventListener('keydown', event => {
+            const offsets = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
+            if (!(event?.key in offsets) || calendarViewState.status !== 'ready') return;
+            const from = event.target?.closest?.('[data-date]')?.getAttribute('data-date') || calendarViewState.selectedDateKey;
+            const target = from ? moveCalendarSelection(from, offsets[event.key]) : null;
+            if (!target) return;
+            event.preventDefault?.();
+            selectCalendarDay(target, { focus: true });
+        });
+        boundGrid = elements.grid;
+    }
 }
 
 export async function loadCalendarView({ currentDate } = {}) {
@@ -915,6 +1222,7 @@ export async function loadCalendarView({ currentDate } = {}) {
         observedDates: new Set(),
         days: [],
         monthComparison: null,
+        selectedDateKey: null,
         status: 'loading',
         error: null
     };

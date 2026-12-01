@@ -61,20 +61,21 @@ function renderWindfallEntryFields() {
         renderCatalogInputField({
             id: 'new-wf-name',
             label: 'Name',
-            placeholder: 'Windfall Name',
-            inputAttributes: { style: 'flex: 2; min-width: 150px;' }
+            className: 'catalog-field settings-windfall-name',
+            placeholder: 'Windfall name'
         }),
         renderCurrencyInputField({
             id: 'new-wf-amount',
             label: 'Amount (£)',
-            placeholder: 'Amount (£)',
-            inputAttributes: { style: 'flex: 1; min-width: 100px; text-align: right;' }
+            className: 'catalog-field settings-windfall-amount',
+            placeholder: '0.00'
         }),
         renderDateInputField({
             id: 'new-wf-date',
             label: 'Date',
-            placeholder: 'Select Date',
-            inputAttributes: { style: 'flex: 1; min-width: 130px;', min: '2020-01-01', max: '2099-12-31' }
+            className: 'catalog-field settings-windfall-date',
+            placeholder: 'Select date',
+            inputAttributes: { min: '2020-01-01', max: '2099-12-31' }
         })
     ].join('');
     target.dataset.rendered = 'true';
@@ -363,12 +364,11 @@ export function populateFireSettings() {
             const value = String(category.Id ?? '').trim();
             if (!value) return;
             const label = document.createElement('label');
-            label.style.cssText = 'display: flex; align-items: center; gap: 0.5rem; font-weight: normal; font-size: 0.95rem; color: #fff;';
+            label.className = 'settings-check';
             const checkbox = document.createElement('input');
             checkbox.type = 'checkbox';
             checkbox.name = 'fire-assets';
             checkbox.value = value;
-            checkbox.style.width = 'auto';
             checkbox.checked = includedAssets.has(normalizeAssetId(value));
             label.appendChild(checkbox);
             label.appendChild(document.createTextNode(category.Label || category.DisplayName || value));
@@ -420,15 +420,22 @@ export function renderWindfallsTable() {
 
     setupWindfallTableInteractions(tbody);
     tbody.innerHTML = '';
+    if (!window.tempWindfalls.length) {
+        const empty = document.createElement('tr');
+        empty.className = 'settings-windfall-empty';
+        empty.innerHTML = '<td colspan="5">No windfalls yet. Add one below.</td>';
+        tbody.appendChild(empty);
+        return;
+    }
     window.tempWindfalls.forEach((wf, index) => {
         const tr = document.createElement('tr');
         
         tr.innerHTML = `
-            <td data-label="Inc." style="text-align: center; padding: 0.5rem;"><input type="checkbox" ${wf.IncludeInCalculation ? 'checked' : ''} data-windfall-toggle="${index}" style="margin: 0; width: 1.1rem; height: 1.1rem; cursor: pointer; display: inline-block;"></td>
-            <td data-label="Name" style="padding: 0.5rem; font-size: 0.95rem;">${escapeHtml(wf.Name)}</td>
-            <td data-label="Amount" style="padding: 0.5rem; text-align: right; font-size: 0.95rem;">£${parseFloat(wf.Amount).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
-            <td data-label="Date" style="padding: 0.5rem; text-align: right; font-size: 0.95rem;">${escapeHtml(wf.ExpectedDate)}</td>
-            <td data-label="Action" style="text-align: center; padding: 0.5rem;"><button type="button" class="action-btn icon-only" data-windfall-remove="${index}" title="Remove ${escapeHtml(wf.Name)}" aria-label="Remove ${escapeHtml(wf.Name)}" style="margin: 0;"><span aria-hidden="true" style="color: #ef4444; font-size: 1.2rem; line-height: 1;">&times;</span></button></td>
+            <td data-label="Include"><input type="checkbox" class="settings-windfall-include" ${wf.IncludeInCalculation ? 'checked' : ''} data-windfall-toggle="${index}" aria-label="Include ${escapeHtml(wf.Name)} in the FIRE calculation"></td>
+            <td data-label="Name">${escapeHtml(wf.Name)}</td>
+            <td data-label="Amount" class="ww-num">£${parseFloat(wf.Amount).toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
+            <td data-label="Date" class="ww-num">${escapeHtml(wf.ExpectedDate)}</td>
+            <td data-label="Actions"><button type="button" class="ww-more settings-windfall-remove" data-windfall-remove="${index}" title="Remove ${escapeHtml(wf.Name)}" aria-label="Remove ${escapeHtml(wf.Name)}"><span aria-hidden="true">&times;</span></button></td>
         `;
         tbody.appendChild(tr);
     });

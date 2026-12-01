@@ -17,8 +17,8 @@ const FIRE_SUBFEATURES = Object.freeze([
 function renderFireFeatureToggles() {
     const toggles = [
         ['fire-setting-enabled-toggle', 'fire-setting-enabled', 'Enabled'],
-        ['fire-setting-tracker-toggle', 'fire-setting-tracker-enabled', 'Enabled'],
-        ['fire-setting-forecast-toggle', 'fire-setting-forecast-enabled', 'Enabled']
+        ['fire-setting-tracker-toggle', 'fire-setting-tracker-enabled', 'Show the FIRE Tracker'],
+        ['fire-setting-forecast-toggle', 'fire-setting-forecast-enabled', 'Show the Forecast']
     ];
 
     toggles.forEach(([targetId, inputId, label]) => {

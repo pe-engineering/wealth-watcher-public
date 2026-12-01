@@ -210,7 +210,9 @@ const {
     getEarliestHistoryMonth,
     getPreviousCalendarDateKey,
     loadCalendarHistory,
-    loadCalendarView
+    loadCalendarView,
+    applySnapshotGapChanges,
+    summarizeCalendarMonth
 } = await import('./Calendar.js');
 
 test('aggregates every category into one total for each literal ISO date', () => {
@@ -582,7 +584,7 @@ test('renders a navigable Monday-first calendar with signed, private daily chang
     const grid = calendarElements.get('calendar-grid');
 
     assert.equal(monthLabel.textContent, 'February 2024');
-    assert.equal(status.textContent, 'Daily change vs previous day');
+    assert.equal(status.textContent, 'Daily change in net worth since the previous recorded snapshot.');
     assert.match(monthComparison.innerHTML, /↑/);
     assert.match(monthComparison.innerHTML, /\+£5\.00/);
     assert.match(monthComparison.innerHTML, /\+5\.00%/);
@@ -602,7 +604,9 @@ test('renders a navigable Monday-first calendar with signed, private daily chang
     assert.match(grid.innerHTML, /-4\.55%/);
     assert.match(grid.innerHTML, /calendar-change-amount obfuscate-val/);
     assert.match(grid.innerHTML, /calendar-change-percentage obfuscate-val/);
-    assert.match(grid.innerHTML, /data-date="2024-02-06" aria-label="2024-02-06: Previous day snapshot unavailable"/);
+    // A snapshot after a gap shows its change since the last earlier snapshot.
+    assert.match(grid.innerHTML, /calendar-day-gap" role="gridcell" data-date="2024-02-06"[^>]*aria-label="2024-02-06: £0.00 since 3 Feb 2024, 0.00%"/);
+    assert.equal((grid.innerHTML.match(/class="calendar-week-total[ "]/g) || []).length, 5);
     assert.equal(previousButton.getAttribute('aria-label'), 'Previous month');
     assert.equal(nextButton.getAttribute('aria-label'), 'Next month');
     assert.equal(previousButton.listenerCount('click'), 1);
@@ -676,4 +680,47 @@ test('renders a distinct calendar error with retry instead of the empty preview'
     assert.match(errorState.innerHTML, /We couldn't load your calendar/);
     assert.match(errorState.innerHTML, /calendar-retry/);
     assert.doesNotMatch(errorState.innerHTML, /calendar-preview/);
+});
+
+test('fills changes across snapshot gaps from the last earlier snapshot, including the prior month', () => {
+    const totals = new Map([
+        ['2024-03-02', 110],
+        ['2024-03-05', 99],
+        ['2024-03-06', 120]
+    ]);
+    const observed = new Set(totals.keys());
+    const month = buildCalendarMonth(2024, 2, totals, new Date(2024, 2, 31, 12), observed);
+    const filled = applySnapshotGapChanges(month, { dateKey: '2024-02-28', total: 100 });
+    const day = key => filled.cells.find(cell => cell.dateKey === key);
+
+    assert.equal(day('2024-03-02').change.available, true);
+    assert.equal(day('2024-03-02').change.sinceGap, true);
+    assert.equal(day('2024-03-02').change.previousDateKey, '2024-02-28');
+    assert.equal(day('2024-03-02').change.delta, 10);
+    assert.equal(day('2024-03-05').change.delta, -11);
+    assert.equal(day('2024-03-05').state, 'loss');
+    assert.equal(day('2024-03-06').change.sinceGap, undefined);
+    assert.equal(day('2024-03-06').change.delta, 21);
+    assert.equal(day('2024-03-03').change.available, false);
+
+    const withoutBaseline = applySnapshotGapChanges(month);
+    assert.equal(withoutBaseline.cells.find(cell => cell.dateKey === '2024-03-02').change.available, false);
+
+    const summary = summarizeCalendarMonth(filled, { available: true, delta: 20 }, {
+        monthLabel: 'March 2024',
+        previousMonthLabel: 'February 2024'
+    });
+    assert.equal(summary.title, 'March closed {amount} ahead of February');
+    assert.equal(summary.amount, 20);
+    assert.equal(summary.upDays, 2);
+    assert.equal(summary.downDays, 1);
+    assert.equal(summary.best.dateKey, '2024-03-06');
+    assert.equal(summary.worst.dateKey, '2024-03-05');
+
+    const inProgress = summarizeCalendarMonth(filled, { available: true, delta: -5 }, {
+        isCurrentMonth: true,
+        monthLabel: 'March 2024',
+        previousMonthLabel: 'February 2024'
+    });
+    assert.equal(inProgress.title, 'March is {amount} behind February so far');
 });

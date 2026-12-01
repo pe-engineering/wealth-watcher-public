@@ -9,6 +9,8 @@ const TARGET_X = 620;
 const NODE_WIDTH = 22;
 const FLOW_GAP = 24;
 const MIN_ROW_HEIGHT = 16;
+const DEFAULT_SOURCE_COLOR = '#8d9aab';
+const UNALLOCATED_COLOR = '#4fd1c5';
 
 function finiteAmount(value) {
     const amount = Number(value);
@@ -38,23 +40,29 @@ function actionAttributes(action) {
     return '';
 }
 
+/**
+ * Breadcrumb trail for the drill-down: All groups › Group › Category. Every
+ * level above the current one is a button carrying the same navigation
+ * contract (all / back) the source bar uses.
+ */
 function buildNavigation(model) {
-    const buttons = [];
-    if (model.view.level !== 'overview') {
-        buttons.push('<button type="button" class="action-btn budget-drilldown-button" data-budget-v2-flow-navigation="all">&larr; All groups</button>');
-        if (model.view.level === 'item') {
-            buttons.push(`<button type="button" class="action-btn budget-drilldown-button" data-budget-v2-flow-navigation="back">&larr; ${escapeHtml(model.groupName || 'Group')} categories</button>`);
-        }
+    const level = model.view.level;
+    const separator = '<span class="budget-flow-crumb-separator" aria-hidden="true">›</span>';
+    if (level === 'overview') {
+        return '<span class="budget-flow-breadcrumb" aria-current="step">All groups</span><span class="budget-flow-hint">Select a group to drill into categories</span>';
     }
-    if (model.view.level === 'overview') {
-        buttons.push('<span class="budget-flow-hint">Select a group to drill into categories</span>');
+    const groupName = escapeHtml(model.groupName || 'Group');
+    const crumbs = ['<button type="button" class="budget-drilldown-button budget-flow-crumb" data-budget-v2-flow-navigation="all">All groups</button>'];
+    if (level === 'item') {
+        crumbs.push(`<button type="button" class="budget-drilldown-button budget-flow-crumb" data-budget-v2-flow-navigation="back" aria-label="Back to ${groupName} categories">${groupName}</button>`);
+        crumbs.push(`<span class="budget-flow-breadcrumb" aria-current="step">${escapeHtml(model.categoryName || model.summary)}</span>`);
     } else {
-        buttons.push(`<span class="budget-flow-breadcrumb" aria-current="step">${escapeHtml(model.summary)}</span>`);
+        crumbs.push(`<span class="budget-flow-breadcrumb" aria-current="step">${groupName}</span>`);
     }
-    return buttons.join('');
+    return crumbs.join(separator);
 }
 
-function buildNode({ x, y, height, labelX, labelY, label, value, color, action, formatter, obfuscated, source = false }) {
+function buildNode({ x, y, height, labelX, labelY, label, value, color, action, formatter, obfuscated, source = false, unallocated = false }) {
     const interactive = Boolean(action);
     const isCategory = action?.type === 'category' && !source;
     const actionMarkup = actionAttributes(action);
@@ -79,7 +87,7 @@ function buildNode({ x, y, height, labelX, labelY, label, value, color, action, 
     const categoryMarker = isCategory
         ? `<circle class="budget-flow-svg-category-marker" cx="${(labelX + 2).toFixed(2)}" cy="${(textY - 4).toFixed(2)}" r="2.5" fill="${safeCssColor(color)}" opacity="0.58" aria-hidden="true"></circle>`
         : '';
-    return `<g class="budget-v2-flow-node-group${interactive ? ' is-interactive' : ''}${isCategory ? ' is-category' : ''}"${roleMarkup}>
+    return `<g class="budget-v2-flow-node-group${interactive ? ' is-interactive' : ''}${isCategory ? ' is-category' : ''}${unallocated ? ' is-unallocated' : ''}"${roleMarkup}>
         ${interactive ? `<rect class="budget-flow-node-hit-area" x="${hitX.toFixed(2)}" y="${Math.max(0, y - 12).toFixed(2)}" width="${hitWidth.toFixed(2)}" height="${Math.max(safeHeight + 24, 48).toFixed(2)}" fill="#fff" opacity="0" aria-hidden="true"></rect>` : ''}
         <rect class="budget-v2-flow-node" x="${x}" y="${y.toFixed(2)}" width="${NODE_WIDTH}" height="${safeHeight.toFixed(2)}" rx="5" fill="${safeCssColor(color)}" aria-hidden="true"></rect>
         ${categoryMarker}
@@ -117,7 +125,16 @@ function buildFlowSvg(model, formatter, obfuscated) {
         const height = targetHeights[index];
         const sourceCenter = sourceY + sourceOffset + height / 2;
         const targetCenter = targetY + height / 2;
-        linkMarkup.push(`<path class="budget-v2-flow-link" d="M ${SOURCE_X + NODE_WIDTH} ${sourceCenter.toFixed(2)} C ${controlX} ${sourceCenter.toFixed(2)}, ${controlX} ${targetCenter.toFixed(2)}, ${TARGET_X} ${targetCenter.toFixed(2)}" stroke="${safeCssColor(row.color)}" stroke-width="${Math.max(2, height).toFixed(2)}" opacity="0.72" fill="none" aria-hidden="true"></path>`);
+        const unallocated = row.unallocated === true;
+        const linkPath = `M ${SOURCE_X + NODE_WIDTH} ${sourceCenter.toFixed(2)} C ${controlX} ${sourceCenter.toFixed(2)}, ${controlX} ${targetCenter.toFixed(2)}, ${TARGET_X} ${targetCenter.toFixed(2)}`;
+        const linkColor = unallocated ? UNALLOCATED_COLOR : safeCssColor(row.color);
+        const linkWidth = Math.max(2, height).toFixed(2);
+        // Unallocated money is a hatched band (faint fill plus a dashed
+        // overlay) so it reads as "not yet assigned", not as a destination.
+        linkMarkup.push(`<path class="budget-v2-flow-link${unallocated ? ' is-unallocated' : ''}" d="${linkPath}" stroke="${linkColor}" stroke-width="${linkWidth}" opacity="${unallocated ? '0.16' : '0.5'}" fill="none" aria-hidden="true"></path>`);
+        if (unallocated) {
+            linkMarkup.push(`<path class="budget-v2-flow-link-hatch" d="${linkPath}" stroke="${linkColor}" stroke-width="${linkWidth}" stroke-dasharray="3 5" opacity="0.5" fill="none" aria-hidden="true"></path>`);
+        }
         targetMarkup.push(buildNode({
             x: TARGET_X,
             y: targetY,
@@ -126,10 +143,11 @@ function buildFlowSvg(model, formatter, obfuscated) {
             labelY: targetY,
             label: row.label,
             value: row.value,
-            color: row.color,
+            color: unallocated ? UNALLOCATED_COLOR : row.color,
             action: row.action,
             formatter,
-            obfuscated
+            obfuscated,
+            unallocated
         }));
         sourceOffset += height;
         targetY += height + gap;
@@ -148,7 +166,7 @@ function buildFlowSvg(model, formatter, obfuscated) {
             labelY: sourceY,
             label: model.source?.label || 'Income',
             value: sourceValue,
-            color: model.source?.color || '#06b6d4',
+            color: model.source?.color || DEFAULT_SOURCE_COLOR,
             action: model.sourceAction,
             formatter,
             obfuscated,
@@ -174,7 +192,7 @@ function buildAccessibleFlowList(model, formatter, obfuscated) {
 }
 
 function buildMobileFlow(model, formatter, obfuscated) {
-    const sourceColor = safeCssColor(model.source?.color || '#06b6d4');
+    const sourceColor = safeCssColor(model.source?.color || DEFAULT_SOURCE_COLOR);
     return `<div class="budget-flow-mobile-view" data-budget-flow-mobile aria-label="${escapeHtml(model.summary)} mobile budget flow">
         <div class="budget-v2-flow-mobile-source" style="--budget-flow-accent: ${sourceColor}">
             <strong>${escapeHtml(model.source?.label || 'Income')} <span class="budget-flow-inline-value obfuscate-val">(${escapeHtml(formatAmount(model.source?.value, formatter, obfuscated))})</span></strong>

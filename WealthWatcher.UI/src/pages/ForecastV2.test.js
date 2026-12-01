@@ -5,6 +5,11 @@ globalThis.window = globalThis;
 globalThis.window.location = { hostname: 'localhost' };
 const { store } = await import('../store/store.js');
 const {
+    buildForecastYearRows,
+    describeForecastResult,
+    findTargetCrossingIndex,
+    resolveForecastStackColors,
+    setForecastWhatIfExtra,
     createProjectionChartConfig,
     FORECAST_STRATEGIES,
     FIRST_LAST_ANNUALIZED_STRATEGY,
@@ -247,9 +252,10 @@ test('projection chart uses configured asset colours for matching stacks', () =>
         ]);
 
     assert.equal(config.data.datasets[0].borderColor, '#123456');
-    assert.equal(config.data.datasets[0].backgroundColor, '#12345699');
+    // Translucent fills (35%) keep stacked bands readable on the dark surface.
+    assert.equal(config.data.datasets[0].backgroundColor, '#12345659');
     assert.equal(config.data.datasets[1].borderColor, '#abcdef');
-    assert.equal(config.data.datasets[1].backgroundColor, '#abcdef99');
+    assert.equal(config.data.datasets[1].backgroundColor, '#abcdef59');
 });
 
 test('forecast empty state leaves only the setup prompt when projection data is absent', () => {
@@ -313,7 +319,9 @@ test('forecast asset calculations can be hidden without losing the saved rate so
         renderHistoricalRateSources(undefined, true);
         assert.equal(container.hidden, false);
         assert.equal(container.children.length, 1);
-        assert.match(container.children[0].innerText, /NS&I: 4\.00%/);
+        assert.match(container.children[0].title, /NS&I: 4\.00%/);
+        assert.match(container.children[0].innerHTML, /NS&amp;I/);
+        assert.match(container.children[0].innerHTML, /4\.00%/);
     });
 });
 
@@ -367,4 +375,66 @@ test('linked annual budget savings retain cadence for forecast aggregation', () 
             cadence: 'annually'
         }]
     });
+});
+
+test('what-if extra contribution adds to the saved monthly contribution without changing settings', () => {
+    store.state.budgetSettings = {};
+    const settings = { annualReturn: 4, monthlyContribution: 1500, forecastStrategy: 'fire-default' };
+    const request = buildForecastRequest(settings, 1000000, { includedAssets: ['investments'] }, { extraMonthly: 250 });
+    assert.equal(request.monthlyContribution, 1750);
+    assert.equal(settings.monthlyContribution, 1500);
+    assert.equal(buildForecastRequest(settings, 1000000, { includedAssets: ['investments'] }).monthlyContribution, 1500);
+    assert.equal(setForecastWhatIfExtra(-20), 0);
+    assert.equal(setForecastWhatIfExtra(99999), 3000);
+    assert.equal(setForecastWhatIfExtra(0), 0);
+});
+
+test('projection chart marks the first point that reaches the target', () => {
+    const points = [
+        { Date: '2026-12-01', Values: { Investments: 900 }, Total: 900 },
+        { Date: '2027-01-01', Values: { Investments: 1000 }, Total: 1000 },
+        { Date: '2028-01-01', Values: { Investments: 1100 }, Total: 1100 }
+    ];
+    assert.equal(findTargetCrossingIndex(points, 1000), 1);
+    assert.equal(findTargetCrossingIndex(points, 5000), -1);
+    const config = createProjectionChartConfig(points, ['Investments'], 1000, []);
+    assert.equal(config.options.plugins.forecastTargetCrossing.index, 1);
+    assert.match(config.options.plugins.forecastTargetCrossing.label, /Target reached · Jan 2027/);
+});
+
+test('forecast headline states the finding for projected, achieved and unreachable results', () => {
+    const projected = describeForecastResult({
+        result: { date: 'August 2042', remaining: '15 Years, 8 Months', hit: new Date(2042, 7) },
+        target: 1200000,
+        dob: '1990-06-15'
+    });
+    assert.equal(projected.headline, 'On course to reach £1.2m in August 2042');
+    assert.equal(projected.detail, '15 years, 8 months from now, at age 52.');
+
+    assert.match(describeForecastResult({ result: { date: 'Achieved', hit: new Date() }, target: 500000 }).headline, /reached your £500k/);
+    assert.match(describeForecastResult({ result: { date: 'Never', hit: null }, target: 500000 }).headline, /Not on course/);
+    assert.match(describeForecastResult({ result: { date: 'Never', hit: null }, target: 500000, whatIfExtra: 250 }).detail, /£250 more a month; not saved/);
+});
+
+test('year-by-year rows keep the last point of each year with ages and target share', () => {
+    const rows = buildForecastYearRows([
+        { Date: '2026-12-01', Values: { Investments: 100 }, Total: 100 },
+        { Date: '2027-01-01', Values: { Investments: 150 }, Total: 150 },
+        { Date: '2027-06-01', Values: { Investments: 400 }, Total: 400 }
+    ], ['Investments'], 1000, '1990-06-15');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].total, 400);
+    assert.equal(rows[1]['stack:Investments'], 400);
+    assert.equal(rows[1].share, '40%');
+    assert.equal(rows[1].age, 36, 'June 1 is before a June 15 birthday');
+});
+
+test('stacks without a configured colour never reuse a category colour', () => {
+    const colors = resolveForecastStackColors(['Investments', 'Property', 'Unallocated Contributions'], [
+        { Id: 'investments', Label: 'Investments', Color: '#22b48c' },
+        { Id: 'property', Label: 'Property', Color: '#3a9fdc' }
+    ]);
+    assert.equal(colors[0], '#22b48c');
+    assert.equal(colors[1], '#3a9fdc');
+    assert.ok(!['#22b48c', '#3a9fdc'].includes(colors[2]));
 });

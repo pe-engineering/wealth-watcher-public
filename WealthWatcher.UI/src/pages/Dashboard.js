@@ -27,9 +27,11 @@ import { loadForecastSnapshot } from './ForecastV2.js';
 import { renderAccessibleChartData } from '../components/AccessibleChartData.js';
 import { calculateInvestedShare, getAggregateBreakdown, getCurrentAggregateValue } from '../components/DashboardModel.js';
 import pluralize from 'pluralize';
+import { chartTheme, themedScale, themedTooltip } from '../utils/chartTheme.js';
 
 let charts = {};
 let xrayChartInstance = null;
+let netWorthChartInstance = null;
 let dashboardLoadPromise = null;
 let dashboardLoadPeriod = null;
 let dashboardReloadPending = false;
@@ -47,13 +49,30 @@ export function setupDashboardActions({ refresh } = {}) {
     dashboardActionsSetup = true;
 
     document.addEventListener('click', async event => {
+        closeDashboardMenus(event.target);
         const action = event.target?.closest?.('[data-dashboard-action]');
         if (!action) return;
 
         const actionName = action.dataset.dashboardAction;
+        action.closest?.('.ww-menu')?.removeAttribute?.('open');
         if (actionName === 'retry') {
             event.preventDefault();
             await loadDashboard({ force: true });
+            return;
+        }
+
+        if (actionName === 'jump-holdings') {
+            // In-page anchor: keep the hash router on #dashboard.
+            event.preventDefault();
+            document.getElementById('lane-sections')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+            return;
+        }
+
+        if (actionName === 'add-holding') {
+            event.preventDefault();
+            const firstCategory = (store.state.CATEGORIES || []).find(category =>
+                normalizeCode(category?.Id) && normalizeCode(category?.Id) !== 'unclassified');
+            window.openQuickAdd?.(firstCategory?.Id || '', '', null, null);
             return;
         }
 
@@ -102,6 +121,19 @@ export function setupDashboardActions({ refresh } = {}) {
         event.preventDefault();
         event.stopPropagation();
         await archiveDashboardAsset(action.dataset.classificationValueId, action.dataset.assetName);
+    });
+
+    document.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closeDashboardMenus(null);
+    });
+}
+
+/** Closes open row menus except the one containing the event target. */
+function closeDashboardMenus(target) {
+    if (typeof document.querySelectorAll !== 'function') return;
+    const keep = target?.closest?.('.ww-menu');
+    Array.from(document.querySelectorAll('#dashboard-view .ww-menu[open]') || []).forEach(menu => {
+        if (menu !== keep) menu.removeAttribute?.('open');
     });
 }
 
@@ -359,6 +391,9 @@ async function loadDashboardInternal() {
         document.getElementById(descriptor.gridId)
     ]));
     const assetGroupTotals = new Map(visibleAssetGroupDescriptors.map(descriptor => [descriptor.key, 0]));
+    const assetGroupPast = new Map(visibleAssetGroupDescriptors.map(descriptor => [descriptor.key, 0]));
+    const assetGroupCounts = new Map(visibleAssetGroupDescriptors.map(descriptor => [descriptor.key, 0]));
+    let latestSync = null;
 
     const globalTimeline = new Map();
     visibleResults.forEach(({data}) => {
@@ -389,6 +424,9 @@ async function loadDashboardInternal() {
         const history = data?.Data || [];
         const isManual = data?.IsManual;
         const lastSync = data?.LastSyncDateTime ? new Date(data.LastSyncDateTime) : null;
+        if (lastSync && !Number.isNaN(lastSync.getTime()) && (!latestSync || lastSync > latestSync)) {
+            latestSync = lastSync;
+        }
 
         let currentVal = 0;
         let pastVal = 0;
@@ -444,6 +482,12 @@ async function loadDashboardInternal() {
             assetGroupTotals.set(
                 partAssetGroup.key,
                 (assetGroupTotals.get(partAssetGroup.key) || 0) + partCurrentVal);
+            assetGroupPast.set(
+                partAssetGroup.key,
+                (assetGroupPast.get(partAssetGroup.key) || 0) + partPastVal);
+            assetGroupCounts.set(
+                partAssetGroup.key,
+                (assetGroupCounts.get(partAssetGroup.key) || 0) + countDashboardHoldings(cat, part));
 
             renderCard(
                 cat,
@@ -475,21 +519,32 @@ async function loadDashboardInternal() {
     }
 
     assetGroupDescriptors.forEach(descriptor => {
+        const total = assetGroupTotals.get(descriptor.key) || 0;
         const totalElement = document.getElementById(descriptor.totalId);
-        if (totalElement) totalElement.innerText = formatter.format(assetGroupTotals.get(descriptor.key) || 0);
+        if (totalElement) totalElement.innerText = formatter.format(total);
+        renderAssetGroupMeta(descriptor, {
+            total,
+            past: assetGroupPast.get(descriptor.key) || 0,
+            count: assetGroupCounts.get(descriptor.key) || 0
+        });
     });
 
     const ytdDelta = globalTotal - (ytdStartVal || 0);
     const ytdScorecard = document.getElementById('ytd-scorecard');
-    if (ytdStartVal !== null) {
-        const sign = ytdDelta >= 0 ? '+' : '';
-        const perc = ytdStartVal > 0 ? (ytdDelta / ytdStartVal) * 100 : 0;
-        ytdScorecard.innerHTML = `YTD: <span style="color: ${ytdDelta < 0 ? '#ef4444' : '#10b981'}">${sign}${formatter.format(ytdDelta)} (${perc.toFixed(2)}%)</span>`;
-    } else {
-        ytdScorecard.innerHTML = '';
+    if (ytdScorecard) {
+        if (selectedPeriod !== 'YTD' && Number.isFinite(ytdDelta)) {
+            const perc = ytdStartVal > 0 ? (ytdDelta / ytdStartVal) * 100 : 0;
+            ytdScorecard.innerHTML = `<b class="${ytdDelta < 0 ? 'ww-down' : 'ww-up'}">${escapeHtml(formatSignedMoney(ytdDelta))}</b><span>${escapeHtml(formatSignedPercent(perc))} year to date</span>`;
+            ytdScorecard.hidden = false;
+        } else {
+            ytdScorecard.innerHTML = '';
+            ytdScorecard.hidden = true;
+        }
     }
 
-    updateGlobalHeader(globalTotal, globalPast, contributors);
+    updateGlobalHeader(globalTotal, globalPast, contributors, selectedPeriod);
+    renderNetWorthChart(visibleResults, selectedPeriod);
+    renderDashboardSyncStatus(latestSync);
     renderDashboardFireStatus(globalTotal, currentFireStatusRequestId);
     renderXrayChart();
 
@@ -683,6 +738,12 @@ function renderDashboardPageState() {
     const header = view.querySelector?.(':scope > header') || view.querySelector?.('header');
     const laneSections = document.getElementById('lane-sections');
     const fireStatusCard = document.getElementById('fire-status-dashboard-card');
+    const readySections = DASHBOARD_READY_SECTION_IDS
+        .map(id => document.getElementById(id))
+        .filter(Boolean);
+    readySections.forEach(section => {
+        section.hidden = dashboardPageState !== PAGE_STATUS.READY;
+    });
     let emptyState = document.getElementById('dashboard-empty-state');
     let errorState = document.getElementById('dashboard-error-state');
 
@@ -814,15 +875,16 @@ function renderAssetGroupSections(descriptors) {
     assetGroupSections.innerHTML = descriptors.map(descriptor => {
         const title = descriptor.title || 'Assets';
         const openAttribute = collapsedAssetGroupKeys.has(descriptor.key) ? '' : ' open';
-        return `<details class="asset-group-section lane-section" data-asset-group-key="${escapeHtml(descriptor.key)}"${openAttribute}>
-            <summary class="asset-group-summary section-title">
-                <span>${escapeHtml(title)}</span>
-                <span class="asset-group-summary-total">
-                    <span id="${escapeHtml(descriptor.totalId)}" class="obfuscate-val lane-total"></span>
-                    <span class="asset-group-summary-chevron" aria-hidden="true">⌄</span>
-                </span>
+        const dotColor = safeCssColor(descriptor.color, chartTheme.faint);
+        return `<details class="ww-group asset-group-section lane-section dash-group" data-asset-group-key="${escapeHtml(descriptor.key)}"${openAttribute}>
+            <summary class="asset-group-summary dash-group-summary">
+                <i class="ww-group-dot" style="background: ${dotColor}" aria-hidden="true"></i>
+                <span class="ww-group-name">${escapeHtml(title)}<small id="${escapeHtml(descriptor.totalId)}-meta"></small></span>
+                <span id="${escapeHtml(descriptor.totalId)}-change" class="dash-group-change ww-num ww-hide-sm obfuscate-val"></span>
+                <span id="${escapeHtml(descriptor.totalId)}" class="ww-group-value obfuscate-val lane-total"></span>
+                <svg class="ww-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
             </summary>
-            <div class="grid-container" id="${escapeHtml(descriptor.gridId)}"></div>
+            <div class="grid-container dash-cat-list" id="${escapeHtml(descriptor.gridId)}"></div>
         </details>`;
     }).join('');
 
@@ -1109,88 +1171,93 @@ function getRecordValue(record, propertyName) {
     return record[propertyName];
 }
 
-function updateGlobalHeader(total, past, contributors) {
-    document.getElementById('global-total').innerText = formatter.format(total);
+function updateGlobalHeader(total, past, contributors, period = store.state.currentPeriod) {
+    const totalElement = document.getElementById('global-total');
+    totalElement.innerHTML = formatMoneyFigure(total);
     const diff = total - past;
     const perc = past !== 0 ? (diff / past) * 100 : 0;
-    
+    const periodPhrase = getDashboardPeriodPhrase(period);
+
     const deltaEl = document.getElementById('global-delta');
     deltaEl.innerText = `${diff>=0?'+':''}${formatter.format(diff)} (${perc.toFixed(2)}%)`;
-    deltaEl.className = `global-delta ${diff < 0 ? 'neg' : ''} obfuscate-val`;
+    deltaEl.className = `global-delta ${diff < 0 ? 'neg ww-down' : 'ww-up'} obfuscate-val`;
+    const periodElement = document.getElementById('global-delta-period');
+    if (periodElement) periodElement.innerText = periodPhrase;
+    const moversTitle = document.getElementById('dashboard-movers-title');
+    if (moversTitle) moversTitle.innerText = `What moved ${periodPhrase}`;
 
+    renderDashboardMovers(contributors, diff);
+    renderDashboardAllocation(contributors, total);
+}
+
+function renderDashboardMovers(contributors, diff) {
     const explainerEl = document.getElementById('delta-explainer');
-    if (Math.abs(diff) < 1) {
-        explainerEl.innerHTML = '';
-    } else {
-        const insightContributors = contributors.flatMap(contributor =>
-            contributor.insightChildren?.length ? contributor.insightChildren : [contributor]);
-        const positives = insightContributors.filter(c => c.delta > 0).sort((a,b) => b.delta - a.delta);
-        const negatives = insightContributors.filter(c => c.delta < 0).sort((a,b) => a.delta - b.delta);
-        
-        const totalPos = positives.reduce((sum, c) => sum + c.delta, 0);
-        const totalNeg = negatives.reduce((sum, c) => sum + Math.abs(c.delta), 0);
-        
-        const renderDriver = (c) => {
-            const sign = c.delta > 0 ? '+' : '';
-            const color = safeCssColor(c.color, '#06b6d4');
-            let tooltip = '';
-            if (c.explanation) {
-                tooltip = ` title="${escapeHtml(c.explanation)}"`;
-            } else if (c.deltaInvested !== 0) {
-                const organicDelta = c.delta - c.deltaInvested;
-                tooltip = ` title="${escapeHtml(`Deposits: ${formatter.format(c.deltaInvested)} | Market: ${organicDelta >= 0 ? '+' : ''}${formatter.format(organicDelta)}`)}"`;
-            }
-            return `<span class="insight-pill" style="color: ${color}; border: 1px solid ${color}30; background-color: ${color}15;"${tooltip}>
-                        ${escapeHtml(c.name)}
-                        <span class="obfuscate-val" style="opacity: 0.8; margin-left: 6px; font-weight: 400;">${sign}${formatter.format(c.delta)}</span>
-                    </span>`;
-        };
+    if (!explainerEl) return;
+    const movers = contributors
+        .flatMap(contributor => contributor.insightChildren?.length ? contributor.insightChildren : [contributor])
+        .filter(contributor => Number.isFinite(contributor.delta) && Math.abs(contributor.delta) >= 0.5)
+        .sort((left, right) => Math.abs(right.delta) - Math.abs(left.delta))
+        .slice(0, DASHBOARD_MOVER_LIMIT);
 
-        let html = '';
-        if (diff > 0 && positives.length > 0) {
-            if (positives.length > 2 && positives[0].delta < totalPos * 0.4) {
-                html = `Growth broadly distributed across your portfolio.`;
-            } else {
-                html = `Growth driven by ${renderDriver(positives[0])}`;
-                if (positives.length > 1 && positives[1].delta > positives[0].delta * 0.6) {
-                    html += ` & ${renderDriver(positives[1])}`;
-                }
-                if (negatives.length > 0 && Math.abs(negatives[0].delta) > totalPos * 0.15) {
-                    html += `, offset by ${renderDriver(negatives[0])}`;
-                }
-            }
-        } else if (diff < 0 && negatives.length > 0) {
-            if (negatives.length > 2 && Math.abs(negatives[0].delta) < totalNeg * 0.4) {
-                html = `Losses broadly distributed across your portfolio.`;
-            } else {
-                html = `Drop driven by ${renderDriver(negatives[0])}`;
-                if (negatives.length > 1 && Math.abs(negatives[1].delta) > Math.abs(negatives[0].delta) * 0.6) {
-                    html += ` & ${renderDriver(negatives[1])}`;
-                }
-                if (positives.length > 0 && positives[0].delta > totalNeg * 0.15) {
-                    html += `, offset by ${renderDriver(positives[0])}`;
-                }
-            }
-        }
-        explainerEl.innerHTML = html;
+    if (movers.length === 0 || Math.abs(diff) < 0.005 && movers.every(mover => Math.abs(mover.delta) < 1)) {
+        explainerEl.innerHTML = '<p class="dash-movers-empty">No change over this period.</p>';
+        return;
     }
 
+    explainerEl.innerHTML = `<ol class="dash-movers-items">${movers.map(mover => {
+        const reason = describeDashboardMover(mover);
+        return `<li class="dash-mover">
+            <span class="dash-mover-name"><i class="ww-sw" style="background: ${safeCssColor(mover.color, chartTheme.accent)}" aria-hidden="true"></i>${escapeHtml(mover.name)}</span>
+            <b class="dash-mover-delta ww-num obfuscate-val ${mover.delta < 0 ? 'ww-down' : 'ww-up'}">${escapeHtml(formatSignedMoney(mover.delta, wholePoundFormatter))}</b>
+            ${reason ? `<small class="obfuscate-val">${escapeHtml(reason)}</small>` : ''}
+        </li>`;
+    }).join('')}</ol>`;
+}
+
+/** One plain line explaining a mover: the property note, or market vs contributions. */
+function describeDashboardMover(mover) {
+    if (mover.explanation) return mover.explanation;
+    const invested = Number(mover.deltaInvested) || 0;
+    if (Math.abs(invested) < 0.5) return '';
+    const organic = mover.delta - invested;
+    const parts = [];
+    if (Math.abs(organic) >= 0.5) parts.push(`Market ${formatSignedMoney(organic, wholePoundFormatter)}`);
+    parts.push(`${invested > 0 ? 'Contributions' : 'Withdrawals'} ${formatSignedMoney(invested, wholePoundFormatter)}`);
+    return parts.join(' · ');
+}
+
+function renderDashboardAllocation(contributors, total) {
     const propBar = document.getElementById('proportion-bar');
-    propBar.innerHTML = '';
-    
-    if (total > 0) {
-        const sorted = [...contributors].sort((a,b) => b.currentVal - a.currentVal);
-        sorted.forEach(c => {
-            if (c.currentVal > 0) {
+    const rowsElement = document.getElementById('dashboard-allocation-rows');
+    const sorted = [...contributors]
+        .filter(contributor => contributor.currentVal > 0)
+        .sort((a, b) => b.currentVal - a.currentVal);
+
+    if (propBar) {
+        propBar.innerHTML = '';
+        if (total > 0) {
+            sorted.forEach(c => {
                 const width = (c.currentVal / total) * 100;
                 const segment = document.createElement('div');
                 segment.className = 'prop-segment';
                 segment.style.width = `${width}%`;
-                segment.style.backgroundColor = safeCssColor(c.color, '#06b6d4');
+                segment.style.backgroundColor = safeCssColor(c.color, chartTheme.accent);
                 segment.title = `${c.name}: ${formatter.format(c.currentVal)}`;
                 propBar.appendChild(segment);
-            }
-        });
+            });
+        }
+    }
+
+    if (rowsElement) {
+        rowsElement.innerHTML = sorted.map(c => {
+            const share = total > 0 ? (c.currentVal / total) * 100 : 0;
+            return `<div class="dash-alloc-row">
+                <span class="dash-alloc-name"><i class="ww-sw" style="background: ${safeCssColor(c.color, chartTheme.accent)}" aria-hidden="true"></i>${escapeHtml(c.name)}</span>
+                <span class="ww-num obfuscate-val">${escapeHtml(wholePoundFormatter.format(c.currentVal))}</span>
+                <span class="ww-num dash-alloc-share">${share.toFixed(1)}%</span>
+                <span class="ww-num obfuscate-val dash-alloc-change ${c.delta < 0 ? 'ww-down' : 'ww-up'}">${escapeHtml(formatSignedMoney(c.delta, wholePoundFormatter))}</span>
+            </div>`;
+        }).join('');
     }
 }
 
@@ -1266,7 +1333,28 @@ function renderDashboardArchiveAction({ action, name, idAttribute, id, categoryI
         ? ` data-property-name="${escapeHtml(propertyName)}"`
         : '';
     const label = `Archive ${name || 'asset'}`;
-    return `<button type="button" class="property-action-btn asset-archive-action${icon ? ' icon-only' : ''}${className ? ` ${className}` : ''}" data-dashboard-action="${escapeHtml(action)}"${identifier}${category}${property} data-asset-name="${escapeHtml(name || '')}" aria-label="${escapeHtml(label)}" title="Archive asset">${icon ? '&times;' : 'Archive'}</button>`;
+    void icon;
+    return `<button type="button" class="asset-archive-action is-danger${className ? ` ${className}` : ''}" role="menuitem" data-dashboard-action="${escapeHtml(action)}"${identifier}${category}${property} data-asset-name="${escapeHtml(name || '')}" aria-label="${escapeHtml(label)}">Archive</button>`;
+}
+
+/**
+ * Row actions: a quiet visible "Add entry" (hidden on phones) and a ⋯ menu
+ * holding Add entry and the destructive Archive, so archive is never one
+ * stray tap away.
+ */
+function renderDashboardRowActions({ name, entry, archive }) {
+    const menuEntry = entry.replace('class="property-action-btn asset-entry-action"', 'class="asset-entry-action dash-menu-entry" role="menuitem"');
+    return `<span class="dash-row-actions">
+        ${entry}
+        <details class="ww-menu dash-row-menu">
+            <summary aria-label="${escapeHtml(`More actions for ${name || 'asset'}`)}" title="More actions">⋯</summary>
+            <div class="ww-menu-list" role="menu">
+                ${menuEntry}
+                <hr>
+                ${archive}
+            </div>
+        </details>
+    </span>`;
 }
 
 function renderPropertyPanel(propertyDetails) {
@@ -1277,13 +1365,14 @@ function renderPropertyPanel(propertyDetails) {
     }
 
     let html = `
-        <div class="property-table" role="table" aria-label="Properties">
+        <div class="property-table dash-property-table" role="table" aria-label="Properties">
             <div class="property-table-row property-table-header" role="row">
-                <span role="columnheader">Name</span>
+                <span role="columnheader">Property</span>
                 <span role="columnheader">Value</span>
                 <span role="columnheader">Mortgage</span>
+                <span role="columnheader" class="dash-col-secondary">Loan to value</span>
                 <span role="columnheader">Equity</span>
-                <span role="columnheader">Actions</span>
+                <span role="columnheader" aria-label="Actions"></span>
             </div>`;
 
     for (const property of properties) {
@@ -1292,16 +1381,21 @@ function renderPropertyPanel(propertyDetails) {
         const value = Number(getPropertyField(property, 'Value', 0));
         const mortgage = Number(getPropertyField(property, 'Mortgage', 0));
         const equity = Number(getPropertyField(property, 'Equity', value - mortgage));
+        const loanToValue = value > 0 ? Math.max(0, Math.min(100, (mortgage / value) * 100)) : 0;
 
         html += `
             <div class="property-table-row" role="row">
                 <span class="property-name" role="cell" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
                 <span class="property-number obfuscate-val" role="cell">${formatter.format(value)}</span>
-                <span class="property-number text-red obfuscate-val" role="cell">${formatter.format(mortgage)}</span>
-                <span class="property-number text-green obfuscate-val" role="cell">${formatter.format(equity)}</span>
+                <span class="property-number ww-down obfuscate-val" role="cell">${mortgage > 0 ? '−' : ''}${formatter.format(mortgage)}</span>
+                <span class="property-number dash-col-secondary obfuscate-val" role="cell"><span class="dash-ltv" aria-hidden="true"><i style="width: ${loanToValue.toFixed(1)}%"></i></span>${loanToValue.toFixed(1)}%</span>
+                <span class="property-number dash-equity obfuscate-val" role="cell">${formatter.format(equity)}</span>
                 <span class="property-actions" role="cell">
-                    ${renderDashboardEntryAction({ categoryId: 'property', name, value, mortgage, entryId: id })}
-                    ${renderDashboardArchiveAction({ action: 'archive-property', name, idAttribute: 'data-property-id', id, propertyName: name, icon: true, className: 'property-archive-btn' })}
+                    ${renderDashboardRowActions({
+                        name,
+                        entry: renderDashboardEntryAction({ categoryId: 'property', name, value, mortgage, entryId: id }),
+                        archive: renderDashboardArchiveAction({ action: 'archive-property', name, idAttribute: 'data-property-id', id, propertyName: name, className: 'property-archive-btn' })
+                    })}
                 </span>
             </div>`;
     }
@@ -1349,12 +1443,9 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
 
     if (undeployedFunds > 0) {
         breakdownHtml += `
-            <div style="background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.3); border-radius: 6px; padding: 10px; margin-bottom: 12px; display: flex; align-items: flex-start; gap: 8px;">
-                <svg viewBox="0 0 24 24" width="16" height="16" stroke="#f59e0b" stroke-width="2" fill="none" style="flex-shrink: 0; margin-top: 2px;"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-                <div style="font-size: 0.8rem; color: #fcd34d; line-height: 1.4;">
-                    <strong style="color: #f59e0b;">Action Required</strong><br>
-                    You have <span class="obfuscate-val">${formatter.format(undeployedFunds)}</span> sitting as undeployed cash. Consider investing it!
-                </div>
+            <div class="dash-notice" role="note">
+                <svg viewBox="0 0 24 24" width="16" height="16" stroke="currentColor" stroke-width="2" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                <span><strong>Uninvested cash</strong> <span class="obfuscate-val">${formatter.format(undeployedFunds)}</span> is sitting undeployed in this account.</span>
             </div>`;
     }
 
@@ -1377,16 +1468,23 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
                 idAttribute: 'data-asset-id',
                 id: childAssetId,
                 categoryId: cat.Id,
-                icon: true,
                 className: 'breakdown-archive-btn'
             });
+            const rowChange = assetHistory.length > 1 ? Number(val) - assetHistory[0] : null;
+            const changeHtml = rowChange === null || !Number.isFinite(rowChange)
+                ? '<span class="breakdown-change"></span>'
+                : `<span class="breakdown-change ww-num obfuscate-val ${rowChange < 0 ? 'ww-down' : 'ww-up'}">${escapeHtml(formatSignedMoney(rowChange, wholePoundFormatter))}</span>`;
             breakdownHtml += `
                 <div class="breakdown-item${showSparklines ? '' : ' no-sparkline'}">
                     <span class="breakdown-name" title="${escapeHtml(name)}">${escapeHtml(name)}</span>
                     <span class="breakdown-val obfuscate-val">${formatter.format(val)}</span>
                     ${sparkline}
-                    ${renderDashboardEntryAction({ categoryId: cat.Id, name, value: val })}
-                    ${archiveChild}
+                    ${changeHtml}
+                    ${renderDashboardRowActions({
+                        name,
+                        entry: renderDashboardEntryAction({ categoryId: cat.Id, name, value: val }),
+                        archive: archiveChild
+                    })}
                 </div>`;
         });
         
@@ -1403,14 +1501,13 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
             window.investmentXrayData = Object.values(allPositions).sort((a,b) => b.value - a.value);
             
             breakdownHtml += `
-                <div class="xray-container" style="margin-top: 15px; border-top: 1px solid #ffffff15; padding-top: 10px;">
-                    <div style="font-size: 0.75rem; text-transform: uppercase; color: #a1a1aa; margin-bottom: 10px; font-weight: 600; letter-spacing: 0.05em;">Portfolio X-Ray</div>
-                    <div style="display: flex; align-items: center; gap: 20px;">
-                        <div style="position: relative; height: 120px; width: 120px; flex-shrink: 0;">
+                <div class="xray-container dash-xray">
+                    <div class="dash-xray-title">Portfolio X-ray</div>
+                    <div class="dash-xray-body">
+                        <div class="dash-xray-chart">
                             <canvas id="xray-chart" role="img" aria-label="Investment portfolio composition"></canvas>
                         </div>
-                        <div id="xray-legend" style="flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px;">
-                        </div>
+                        <div id="xray-legend" class="dash-xray-legend"></div>
                     </div>
                 </div>`;
         }
@@ -1423,7 +1520,7 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
     const deltaPercentage = Number.isFinite(calculatedPercentage) ? calculatedPercentage : 0;
     const deltaSign = safeDelta >= 0 ? '+' : '';
     const displayLabel = cat.Id === 'property' ? 'Properties' : String(cat.Label || cat.Id || 'Assets');
-    const cardColor = safeCssColor(cat.Color, '#06b6d4');
+    const cardColor = safeCssColor(cat.Color, chartTheme.accent);
     const lastSyncLabel = `Last Synced: ${lastSync ? lastSync.toLocaleString() : 'Never'}`;
     const addLabel = `Add ${getDashboardAssetName(cat)}`;
     const cardActions = `
@@ -1433,7 +1530,7 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
     const headerLayout = "grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'heading actions';";
 
     const cardHtml = `
-        <div class="card glass-panel" data-cat="${escapeHtml(cat.Id)}">
+        <div class="card glass-panel dash-cat" data-cat="${escapeHtml(cat.Id)}" style="--cat-color: ${cardColor}">
             <div class="card-header dashboard-card-header${showSparklines ? '' : ' no-sparkline'}" data-dashboard-card-header style="${headerLayout}">
                 <div class="card-heading">
                     <span class="card-label">
@@ -1489,10 +1586,12 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
                 plugins: { 
                     legend: {
                         display: isPropertyCard,
-                        labels: { color: '#cbd5e1', usePointStyle: true, pointStyle: 'line', boxWidth: 24, boxHeight: 2 }
+                        align: 'end',
+                        labels: { color: chartTheme.muted, usePointStyle: true, pointStyle: 'line', boxWidth: 18, boxHeight: 2, font: { size: 11 } }
                     },
-                    tooltip: { 
-                        enabled: true, backgroundColor: '#1e293b', titleColor: '#94a3b8', bodyColor: '#f8fafc', displayColors: false,
+                    tooltip: themedTooltip({
+                        enabled: true,
+                        displayColors: false,
                         callbacks: {
                             title: contexts => formatDashboardTooltipTitle(
                                 chartHistory[contexts[0]?.dataIndex]?.Time,
@@ -1511,7 +1610,7 @@ function renderCard(cat, currentVal, pastVal, delta, history, breakdown, lastSyn
                                 return lines;
                             }
                         }
-                    } 
+                    })
                 },
                 scales: { x: { display: false }, y: { display: false } }
             }
@@ -1545,13 +1644,13 @@ export function buildAssetCardChartSeries(categoryId, history, cardColor) {
                 ...common,
                 label: 'Equity',
                 data: points.map(point => Number(point?.Equity ?? point?.Value ?? 0)),
-                borderColor: '#e2e8f0'
+                borderColor: chartTheme.ink
             },
             {
                 ...common,
                 label: 'Mortgage value',
                 data: points.map(getPropertyMortgageValue),
-                borderColor: '#ef4444'
+                borderColor: chartTheme.down
             }
         ];
     }
@@ -1705,6 +1804,10 @@ async function resolveDashboardAssetId(categoryId, name) {
 function destroyDashboardCharts() {
     Object.values(charts).forEach(chart => chart?.destroy?.());
     charts = {};
+    if (netWorthChartInstance) {
+        netWorthChartInstance.destroy?.();
+        netWorthChartInstance = null;
+    }
     if (xrayChartInstance) {
         xrayChartInstance.destroy();
         xrayChartInstance = null;
@@ -1722,7 +1825,7 @@ function getBreakdownHistory(history, name) {
 
 function renderSparkline(values, color, label) {
     if (!Array.isArray(values) || values.length < 2) return '';
-    const width = 72;
+    const width = 88;
     const height = 24;
     const padding = 2;
     const min = Math.min(...values);
@@ -1733,7 +1836,7 @@ function renderSparkline(values, color, label) {
         const y = height - padding - ((value - min) / range) * (height - padding * 2);
         return `${x.toFixed(1)},${y.toFixed(1)}`;
     }).join(' ');
-    return `<svg class="breakdown-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}" preserveAspectRatio="none"><polyline points="${points}" fill="none" stroke="${safeCssColor(color, '#06b6d4')}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>`;
+    return `<svg class="breakdown-sparkline" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}" preserveAspectRatio="none"><polyline points="${points}" fill="none" stroke="${safeCssColor(color, chartTheme.accent)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"></polyline></svg>`;
 }
 
 function renderXrayChart() {
@@ -1757,7 +1860,8 @@ function renderXrayChart() {
         values.push(otherVal);
     }
     
-    const colors = ['#10b981', '#3b82f6', '#8b5cf6', '#f59e0b', '#ec4899', '#14b8a6', '#f43f5e', '#64748b'];
+    const colors = [...chartTheme.categorical, '#7f8ea3', chartTheme.faint];
+    const totalValue = values.reduce((sum, value) => sum + (Number(value) || 0), 0);
 
     xrayChartInstance = new Chart(ctx, {
         type: 'doughnut',
@@ -1766,17 +1870,19 @@ function renderXrayChart() {
             datasets: [{
                 data: values,
                 backgroundColor: colors.slice(0, fullLabels.length),
-                borderWidth: 0,
+                borderColor: chartTheme.surface,
+                borderWidth: 2,
                 hoverOffset: 4
             }]
         },
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            cutout: '75%',
+            cutout: '72%',
             plugins: {
                 legend: { display: false },
                 tooltip: {
+                    ...themedTooltip(),
                     callbacks: {
                         label: function(context) {
                             if (window.isObfuscated) return ` ${context.label}: £***`;
@@ -1794,15 +1900,279 @@ function renderXrayChart() {
         fullLabels.forEach((label, i) => {
             const color = colors[i % colors.length];
             const value = values[i];
+            const share = totalValue > 0 ? (Number(value) || 0) / totalValue * 100 : 0;
             legendHtml += `
-                <div style="display: flex; align-items: center; gap: 8px; font-size: 0.75rem; color: #a1a1aa; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;" title="${escapeHtml(label)}: ${formatter.format(value)}">
-                    <span style="display: inline-block; width: 10px; height: 10px; border-radius: 2px; background-color: ${safeCssColor(color)}; flex-shrink: 0;"></span>
-                    <span style="overflow: hidden; text-overflow: ellipsis;">${escapeHtml(label)}</span>
+                <div class="dash-xray-item" title="${escapeHtml(label)}">
+                    <i class="ww-sw" style="background: ${safeCssColor(color)}" aria-hidden="true"></i>
+                    <span class="dash-xray-name">${escapeHtml(label)}</span>
+                    <span class="ww-num dash-xray-share">${share.toFixed(1)}%</span>
                 </div>
             `;
         });
         legendContainer.innerHTML = legendHtml;
     }
+}
+
+// --- v2 dashboard helpers ---
+
+const DASHBOARD_READY_SECTION_IDS = Object.freeze(['dashboard-trend', 'dashboard-insights', 'dashboard-holdings']);
+const DASHBOARD_MOVER_LIMIT = 5;
+const DASHBOARD_PERIOD_PHRASES = Object.freeze({
+    '1D': 'today',
+    '1W': 'this week',
+    '1M': 'this month',
+    '3M': 'over 3 months',
+    YTD: 'year to date',
+    MAX: 'all time'
+});
+const wholePoundFormatter = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', maximumFractionDigits: 0 });
+const compactPoundFormatter = new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP', notation: 'compact', maximumFractionDigits: 1 });
+
+export function getDashboardPeriodPhrase(period) {
+    return DASHBOARD_PERIOD_PHRASES[normalizePeriod(period)] || 'this period';
+}
+
+/** Headline figure with the pence de-emphasised so the pounds read first. */
+export function formatMoneyFigure(value) {
+    const text = formatter.format(Number.isFinite(Number(value)) ? Number(value) : 0);
+    const decimalIndex = text.lastIndexOf('.');
+    if (decimalIndex < 0) return escapeHtml(text);
+    return `${escapeHtml(text.slice(0, decimalIndex))}<small>${escapeHtml(text.slice(decimalIndex))}</small>`;
+}
+
+function formatSignedMoney(value, numberFormatter = formatter) {
+    const number = Number(value) || 0;
+    return `${number >= 0 ? '+' : '−'}${numberFormatter.format(Math.abs(number))}`;
+}
+
+function formatSignedPercent(value) {
+    const number = Number.isFinite(Number(value)) ? Number(value) : 0;
+    return `${number >= 0 ? '+' : '−'}${Math.abs(number).toFixed(1)}%`;
+}
+
+function countDashboardHoldings(category, part) {
+    if (normalizeCode(category?.Id) === 'property') return getPropertyEntries(part?.propertyDetails).length;
+    const showZero = store.state.generalSettings?.showZeroValuesOnDashboard === true;
+    return Object.entries(part?.breakdown || {})
+        .filter(([, value]) => showZero || Number(value) !== 0)
+        .length;
+}
+
+function renderAssetGroupMeta(descriptor, { total, past, count }) {
+    const metaElement = document.getElementById(`${descriptor.totalId}-meta`);
+    if (metaElement) metaElement.innerText = count > 0 ? `${count} ${pluralize('holding', count)}` : '';
+
+    const changeElement = document.getElementById(`${descriptor.totalId}-change`);
+    if (!changeElement) return;
+    const delta = total - past;
+    const percentage = past !== 0 ? (delta / past) * 100 : 0;
+    changeElement.innerText = `${formatSignedMoney(delta, wholePoundFormatter)} · ${formatSignedPercent(percentage)}`;
+    changeElement.className = `dash-group-change ww-num ww-hide-sm obfuscate-val ${delta < 0 ? 'ww-down' : 'ww-up'}`;
+}
+
+export function formatRelativeSyncTime(date, now = new Date()) {
+    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return 'Never synced';
+    const minutes = Math.max(0, Math.round((now - date) / 60000));
+    if (minutes < 1) return 'Synced just now';
+    if (minutes < 60) return `Synced ${minutes} min ago`;
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return `Synced ${hours} ${pluralize('hour', hours)} ago`;
+    const days = Math.round(hours / 24);
+    return `Synced ${days} ${pluralize('day', days)} ago`;
+}
+
+function renderDashboardSyncStatus(latestSync) {
+    const element = document.getElementById('dashboard-sync-status');
+    if (!element) return;
+    if (!latestSync) {
+        element.hidden = true;
+        return;
+    }
+    const hoursAgo = (Date.now() - latestSync.getTime()) / (60 * 60 * 1000);
+    element.innerText = formatRelativeSyncTime(latestSync);
+    element.title = `Latest sync: ${latestSync.toLocaleString()}`;
+    element.className = `ww-fresh dash-sync-status${hoursAgo > 72 ? ' is-old' : hoursAgo > 24 ? ' is-stale' : ''}`;
+    element.hidden = false;
+}
+
+/**
+ * Net worth over the selected range. Categories report on their own
+ * timestamps (market hours, manual entries), so each one is carried forward
+ * across the union of timestamps rather than summed point-by-point, which
+ * would show false dips where a category has no point.
+ */
+export function buildNetWorthSeries(results) {
+    const series = (Array.isArray(results) ? results : []).map(({ cat, data }) => {
+        const points = [...(Array.isArray(data?.Data) ? data.Data : [])];
+        if (data?.Current?.Time && Number.isFinite(Number(data.Current.Value))) points.push(data.Current);
+        const byTime = new Map();
+        points.forEach(point => {
+            const timestamp = Date.parse(point?.Time);
+            const value = Number(point?.Value);
+            if (Number.isFinite(timestamp) && Number.isFinite(value)) byTime.set(point.Time, { time: point.Time, timestamp, value });
+        });
+        return {
+            label: String(cat?.Label || cat?.Id || 'Assets'),
+            color: safeCssColor(cat?.Color, chartTheme.accent),
+            points: [...byTime.values()].sort((left, right) => left.timestamp - right.timestamp)
+        };
+    }).filter(item => item.points.length > 0);
+
+    const timeline = new Map();
+    series.forEach(item => item.points.forEach(point => {
+        if (!timeline.has(point.time)) timeline.set(point.time, point.timestamp);
+    }));
+    const times = [...timeline.entries()].sort((left, right) => left[1] - right[1]);
+    const cursors = series.map(() => 0);
+    const rows = times.map(([time, timestamp]) => {
+        const values = series.map((item, index) => {
+            while (cursors[index] + 1 < item.points.length && item.points[cursors[index] + 1].timestamp <= timestamp) {
+                cursors[index] += 1;
+            }
+            const point = item.points[cursors[index]];
+            // Before a category's first point, use that first value so it is
+            // not read as a drop to zero.
+            return point.value;
+        });
+        return { time, values, total: values.reduce((sum, value) => sum + value, 0) };
+    });
+    return { series: series.map(({ label, color }) => ({ label, color })), rows };
+}
+
+function renderNetWorthChart(results, period) {
+    const canvas = document.getElementById('net-worth-chart');
+    const dataTarget = document.getElementById('net-worth-chart-data');
+    if (netWorthChartInstance) {
+        netWorthChartInstance.destroy?.();
+        netWorthChartInstance = null;
+    }
+
+    const { series, rows: rawRows } = buildNetWorthSeries(results);
+    const sampled = aggregateAssetCardHistory(
+        rawRows.map(row => ({ Time: row.time, Value: row.total, HasObservation: true, row })),
+        period);
+    const rows = sampled.map(point => point.row).filter(Boolean);
+
+    renderAccessibleChartData(dataTarget, {
+        summary: 'View net worth data',
+        headers: [
+            { key: 'date', label: 'Date' },
+            ...series.map((item, index) => ({ key: `s${index}`, label: item.label })),
+            { key: 'total', label: 'Net worth' }
+        ],
+        rows: rows.map(row => ({
+            date: row.time,
+            total: row.total,
+            ...Object.fromEntries(row.values.map((value, index) => [`s${index}`, value]))
+        })),
+        formatCell: (row, key) => key === 'date'
+            ? formatDashboardTooltipTitle(row.date, period)
+            : (globalThis.window?.isObfuscated ? '£***' : formatter.format(row[key]))
+    });
+
+    if (!canvas || typeof Chart === 'undefined' || rows.length === 0) return;
+    const startValue = rows[0].total;
+    const isDay = normalizePeriod(period) === '1D';
+    const axisLabel = time => {
+        const date = parseDashboardDate(time);
+        if (Number.isNaN(date.getTime())) return String(time);
+        return isDay
+            ? new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date)
+            : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }).format(date);
+    };
+
+    netWorthChartInstance = new Chart(canvas, {
+        type: 'line',
+        data: {
+            labels: rows.map(row => row.time),
+            datasets: [
+                {
+                    label: 'Net worth',
+                    data: rows.map(row => row.total),
+                    borderColor: chartTheme.accent,
+                    borderWidth: 2.25,
+                    pointRadius: 0,
+                    pointHoverRadius: 4,
+                    pointHoverBackgroundColor: chartTheme.accent,
+                    pointHoverBorderColor: chartTheme.bg,
+                    pointHoverBorderWidth: 2,
+                    tension: 0.25,
+                    fill: 'start',
+                    backgroundColor: context => {
+                        const area = context.chart?.chartArea;
+                        const ctx = context.chart?.ctx;
+                        if (!area || !ctx?.createLinearGradient) return chartTheme.accentFill;
+                        const gradient = ctx.createLinearGradient(0, area.top, 0, area.bottom);
+                        gradient.addColorStop(0, 'rgba(79, 209, 197, 0.26)');
+                        gradient.addColorStop(1, 'rgba(79, 209, 197, 0)');
+                        return gradient;
+                    }
+                },
+                {
+                    label: 'Start of range',
+                    data: rows.map(() => startValue),
+                    borderColor: chartTheme.muted,
+                    borderWidth: 1,
+                    borderDash: [2, 4],
+                    pointRadius: 0,
+                    pointHoverRadius: 0,
+                    fill: false
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            animation: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { display: false },
+                datalabels: { display: false },
+                tooltip: themedTooltip({
+                    filter: item => item.datasetIndex === 0,
+                    displayColors: false,
+                    callbacks: {
+                        title: contexts => formatDashboardTooltipTitle(rows[contexts[0]?.dataIndex]?.time, period),
+                        label: context => {
+                            const row = rows[context.dataIndex];
+                            if (!row) return '';
+                            return series
+                                .map((item, index) => ({ label: item.label, value: row.values[index] }))
+                                .sort((left, right) => right.value - left.value)
+                                .map(item => `${item.label}: ${window.isObfuscated ? '£***' : formatter.format(item.value)}`);
+                        },
+                        footer: contexts => {
+                            const row = rows[contexts[0]?.dataIndex];
+                            return row ? `Net worth: ${window.isObfuscated ? '£***' : formatter.format(row.total)}` : '';
+                        }
+                    }
+                })
+            },
+            scales: {
+                x: themedScale({
+                    grid: { display: false },
+                    ticks: {
+                        color: chartTheme.faint,
+                        maxRotation: 0,
+                        autoSkip: true,
+                        maxTicksLimit: 6,
+                        font: { family: chartTheme.fontFamily, size: 12 },
+                        callback: (value, index) => axisLabel(rows[index]?.time)
+                    }
+                }),
+                y: themedScale({
+                    grace: '12%',
+                    ticks: {
+                        color: chartTheme.faint,
+                        padding: 8,
+                        maxTicksLimit: 5,
+                        font: { family: chartTheme.fontFamily, size: 12 },
+                        callback: value => (window.isObfuscated ? '' : compactPoundFormatter.format(value))
+                    }
+                })
+            }
+        }
+    });
 }
 
 // Make accessible to inline handlers

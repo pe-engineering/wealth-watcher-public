@@ -9,12 +9,12 @@ public static class AssetCatalogService
     private static readonly IReadOnlyDictionary<string, (string Label, string Color, int Order, string Shape, string? Group)> DefaultKinds =
         new Dictionary<string, (string, string, int, string, string?)>(StringComparer.OrdinalIgnoreCase)
         {
-            [AssetKindCodes.Cash] = ("Cash", "#06b6d4", 1, AssetValueShape.Cash, AssetGroupCodes.Liquid),
-            [AssetKindCodes.Savings] = ("Savings", "#3b82f6", 2, AssetValueShape.Cash, AssetGroupCodes.Liquid),
-            [AssetKindCodes.Investments] = ("Investments", "#10b981", 3, AssetValueShape.Investment, AssetGroupCodes.Liquid),
-            [AssetKindCodes.Property] = ("Property", "#f59e0b", 4, AssetValueShape.Property, AssetGroupCodes.Illiquid),
-            [AssetKindCodes.Pensions] = ("Pensions", "#8b5cf6", 5, AssetValueShape.Investment, AssetGroupCodes.Illiquid),
-            [AssetKindCodes.Bonds] = ("Bonds", "#ec4899", 6, AssetValueShape.Cash, AssetGroupCodes.Liquid),
+            [AssetKindCodes.Cash] = ("Cash", "#3a9fdc", 1, AssetValueShape.Cash, AssetGroupCodes.Liquid),
+            [AssetKindCodes.Savings] = ("Savings", "#e07b5a", 2, AssetValueShape.Cash, AssetGroupCodes.Liquid),
+            [AssetKindCodes.Investments] = ("Investments", "#22b48c", 3, AssetValueShape.Investment, AssetGroupCodes.Liquid),
+            [AssetKindCodes.Property] = ("Property", "#cc8a24", 4, AssetValueShape.Property, AssetGroupCodes.Illiquid),
+            [AssetKindCodes.Pensions] = ("Pensions", "#9479ea", 5, AssetValueShape.Investment, AssetGroupCodes.Illiquid),
+            [AssetKindCodes.Bonds] = ("Bonds", "#d9668f", 6, AssetValueShape.Cash, AssetGroupCodes.Liquid),
             [AssetKindCodes.Unclassified] = ("Unclassified", "#64748b", 99, AssetValueShape.Cash, null)
         };
 
@@ -26,8 +26,8 @@ public static class AssetCatalogService
 
         foreach (var (code, metadata) in new[]
                  {
-                     (AssetGroupCodes.Liquid, ("Liquid", "#10b981", 1)),
-                     (AssetGroupCodes.Illiquid, ("Illiquid", "#f59e0b", 2))
+                     (AssetGroupCodes.Liquid, ("Liquid", "#3a9fdc", 1)),
+                     (AssetGroupCodes.Illiquid, ("Illiquid", "#cc8a24", 2))
                  })
         {
             var group = groups.FirstOrDefault(candidate =>
