@@ -1,0 +1,395 @@
+/* Budget page layer (design system v2). Loaded after style.css.
+   IDEA: a monthly plan. Income arrives, every pound gets a job, and the
+   unassigned remainder is called out as the next action. Selectors are
+   scoped to #budget-view so they win over the older rules in style.css. */
+
+/* --- Headline and totals --- */
+#budget-view .budget-page-header { margin-bottom: 1.25rem; animation: none; }
+/* flex-basis must stay auto: older mobile header rules switch the header to
+   a column, where a 22rem basis would become a 22rem-tall gap. */
+#budget-view .budget-page-header > .budget-headline-copy { min-width: 0; flex: 1 1 auto; }
+#budget-view #budget-headline { max-width: 26ch; }
+
+#budget-view .budget-summary { margin: 0 0 1.5rem; }
+#budget-view .budget-figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+}
+#budget-view .budget-figure { min-width: 0; }
+#budget-view .budget-figure span { display: block; color: var(--muted); font-size: 0.875rem; font-weight: 500; }
+#budget-view .budget-figure strong {
+    display: block;
+    margin-top: 4px;
+    font-family: var(--font-figure);
+    font-size: clamp(1.6rem, 3.2vw, 2.125rem);
+    font-weight: 700;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+}
+#budget-view .budget-figure small { display: block; margin-top: 2px; color: var(--muted); font-size: 0.8125rem; }
+#budget-view .budget-figure.is-unallocated strong { color: var(--accent); }
+#budget-view .budget-figure.is-over strong { color: var(--down); }
+
+#budget-view .budget-split {
+    display: flex;
+    gap: 2px;
+    height: 14px;
+    margin: 1.25rem 0 0.6rem;
+    border-radius: 7px;
+    overflow: hidden;
+    background: var(--line-soft);
+}
+#budget-view .budget-split i { display: block; height: 100%; min-width: 2px; }
+#budget-view .budget-split i.is-unallocated,
+#budget-view .budget-unallocated-swatch {
+    background: repeating-linear-gradient(135deg, rgba(79, 209, 197, 0.55) 0 4px, transparent 4px 8px) !important;
+    box-shadow: inset 0 0 0 1px var(--accent);
+}
+#budget-view .budget-split i.is-unallocated { border-radius: 0 7px 7px 0; }
+
+/* --- Over-budget alert: calm surface, red reserved for the amount --- */
+#budget-view .budget-over-budget-alert {
+    background: rgba(248, 113, 113, 0.08);
+    border: 1px solid rgba(248, 113, 113, 0.3);
+    border-radius: var(--radius);
+    margin-bottom: 1.25rem;
+}
+
+/* --- Flow and breakdown, side by side --- */
+#budget-view .budget-flow-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: 16px;
+    align-items: start;
+    margin-bottom: 2rem;
+}
+#budget-view .budget-flow-card,
+#budget-view .budget-breakdown-card { padding: 18px 20px; overflow: visible; }
+#budget-view .budget-flow-card .ww-panel-title,
+#budget-view .budget-breakdown-card .ww-panel-title { margin-bottom: 8px; }
+#budget-view .budget-flow-description { margin: 0; color: var(--muted); font: 400 0.8125rem var(--font-text); }
+
+#budget-view .budget-v2-flow-shell {
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+}
+#budget-view .budget-v2-flow-navigation { gap: 6px; min-height: 2rem; font-size: 0.875rem; }
+#budget-view .budget-flow-breadcrumb { color: var(--ink); font-size: 0.875rem; font-weight: 600; }
+#budget-view .budget-flow-hint { margin-left: 0.5rem; color: var(--faint); font-size: 0.8125rem; }
+#budget-view .budget-flow-crumb-separator { color: var(--faint); }
+#budget-view .budget-flow-crumb {
+    min-height: 32px;
+    padding: 4px 2px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: 500 0.875rem var(--font-text);
+    cursor: pointer;
+}
+#budget-view .budget-flow-crumb:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+#budget-view .budget-flow-crumb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+
+#budget-view .budget-v2-flow-svg { max-width: 100%; min-height: 0; margin-top: 4px; }
+/* The SVG is drawn on a 920-unit canvas and scaled to the panel, so text is
+   set larger here to land near 13-14px on screen. */
+#budget-view .budget-flow-svg-label { fill: var(--ink); font-family: var(--font-text); font-size: 19px; font-weight: 500; }
+#budget-view .budget-flow-svg-value { fill: var(--muted); font-size: 17px; font-weight: 400; }
+#budget-view .budget-v2-flow-node-group:hover .budget-v2-flow-node,
+#budget-view .budget-v2-flow-node-group:focus-visible .budget-v2-flow-node {
+    filter: none;
+    stroke: var(--ink);
+    stroke-width: 2;
+}
+#budget-view .budget-v2-flow-node-group.is-unallocated .budget-flow-svg-label { fill: var(--accent); }
+
+/* The phone list inside the renderer is replaced by the breakdown panel. */
+#budget-view .budget-flow-mobile-view { display: none; }
+
+#budget-view .budget-breakdown-crumbs { margin: -2px 0 6px; }
+#budget-view .budget-breakdown-back {
+    min-height: 36px;
+    padding: 6px 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: 500 0.875rem var(--font-text);
+    cursor: pointer;
+}
+#budget-view .budget-breakdown-title span,
+#budget-view #budget-breakdown-title span { color: var(--muted); font: 500 0.875rem var(--font-text); }
+
+#budget-view .budget-breakdown { display: grid; }
+#budget-view .budget-breakdown-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+    width: 100%;
+    padding: 10px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line-soft);
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 0.875rem;
+    text-align: left;
+}
+#budget-view .budget-breakdown-item:last-child { border-bottom: 0; }
+#budget-view .budget-breakdown-item.is-interactive { cursor: pointer; }
+#budget-view .budget-breakdown-item.is-interactive:hover .budget-breakdown-name,
+#budget-view .budget-breakdown-item.is-interactive:focus-visible .budget-breakdown-name { color: var(--accent); }
+#budget-view .budget-breakdown-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+#budget-view .budget-breakdown-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+#budget-view .budget-breakdown-name .ww-sw { margin: 0; }
+#budget-view .budget-breakdown-value { white-space: nowrap; }
+#budget-view .budget-breakdown-share { margin-left: 8px; color: var(--muted); font-size: 0.8125rem; }
+#budget-view .budget-breakdown-meter {
+    grid-column: 1 / -1;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--line-soft);
+    overflow: hidden;
+}
+#budget-view .budget-breakdown-meter i { display: block; height: 100%; border-radius: 3px; }
+#budget-view .budget-breakdown-meter.is-unallocated i {
+    background: repeating-linear-gradient(135deg, var(--accent) 0 4px, transparent 4px 8px) !important;
+}
+#budget-view .budget-breakdown-empty { margin: 0.5rem 0; color: var(--muted); font-size: 0.875rem; }
+
+#budget-view .budget-assign {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 14px;
+    margin-top: 16px;
+    padding: 14px 16px;
+    border: 1px solid #1e4642;
+    border-radius: var(--radius);
+    background: #112624;
+}
+#budget-view .budget-assign[hidden] { display: none; }
+#budget-view .budget-assign p { flex: 1 1 14rem; margin: 0; color: #bfeee7; font-size: 0.875rem; }
+#budget-view .budget-assign p strong { color: #e6fffb; }
+
+/* --- Plan: the ledger of groups and line items --- */
+#budget-view #budget-settings-pane.budget-configuration-panel {
+    margin-top: 0;
+    padding: 0;
+    overflow: visible;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+}
+#budget-view .budget-configuration-header {
+    align-items: center;
+    padding: 0 0 12px;
+    background: transparent;
+    border: 0;
+    cursor: pointer;
+}
+#budget-view .budget-configuration-header .budget-section-heading { display: grid; gap: 2px; }
+#budget-view .budget-configuration-header .budget-section-kicker {
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-transform: none;
+}
+#budget-view .budget-configuration-header .section-title {
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-figure);
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    text-align: left;
+    text-transform: none;
+}
+#budget-view .budget-configuration-panel .collapsible-content { margin-top: 0; }
+
+#budget-view .budget-migration-note {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px 12px;
+    margin: 0 0 12px;
+    padding: 10px 16px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+#budget-view .budget-migration-note[hidden] { display: none; }
+#budget-view .budget-migration-note strong { color: var(--ink); }
+
+#budget-view .budget-groups-editor { gap: 12px; margin-top: 0; }
+#budget-view .budget-group-editor {
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    overflow: visible;
+}
+#budget-view .budget-group-head { display: flex; align-items: center; gap: 4px; padding-right: 12px; }
+#budget-view .budget-group-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 14px;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 56px;
+    padding: 14px 8px 14px 20px;
+    border-radius: var(--radius) 0 0 var(--radius);
+}
+#budget-view .budget-group-header:hover,
+#budget-view .budget-group-header:focus-visible { background: transparent; }
+#budget-view .budget-group-header:hover .budget-group-title strong { color: var(--accent); }
+#budget-view .budget-group-header:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#budget-view .budget-group-header-main { gap: 12px; }
+#budget-view .budget-group-color { width: 10px; height: 10px; border-radius: 3px; flex: 0 0 auto; }
+#budget-view .budget-group-title { display: flex !important; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+#budget-view .budget-group-title strong { font-family: var(--font-figure); font-size: 1rem; font-weight: 600; }
+#budget-view .budget-group-title small { color: var(--faint); font-size: 0.8125rem; }
+#budget-view .budget-group-badge {
+    flex: 0 0 auto;
+    padding: 1px 8px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+}
+#budget-view .budget-group-share { color: var(--faint); font-size: 0.8125rem; white-space: nowrap; }
+#budget-view .budget-group-header-total { gap: 10px; font-family: var(--font-figure); font-size: 1rem; font-weight: 600; }
+#budget-view .budget-group-chevron { color: var(--faint); font-size: 1rem; }
+#budget-view .budget-group-editor.is-collapsed .budget-group-chevron { transform: rotate(-90deg); }
+
+#budget-view .budget-group-content { padding: 0; border-top: 1px solid var(--line-soft); }
+/* Visible overflow so a row's ⋯ menu is never clipped; the fixed table
+   layout already keeps every column inside the card. */
+#budget-view .budget-v2-table-container { margin-top: 0; overflow: visible; }
+#budget-view .budget-v2-table { border-collapse: collapse; font-size: 0.875rem; }
+#budget-view .budget-v2-table th {
+    width: auto;
+    padding: 8px 20px;
+    border-bottom: 1px solid var(--line-soft);
+    color: var(--faint);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    text-align: left;
+    text-transform: none;
+    background: transparent;
+}
+#budget-view .budget-v2-table th:nth-child(1) { width: 38%; }
+#budget-view .budget-v2-table th:nth-child(2) { width: 16%; }
+#budget-view .budget-v2-table th:nth-child(3) { width: 22%; }
+#budget-view .budget-v2-table th:nth-child(4) { width: 16%; text-align: right; }
+#budget-view .budget-v2-table th:nth-child(5) { width: 56px; }
+#budget-view .budget-v2-table td { padding: 10px 20px; border-bottom: 1px solid var(--line-soft); }
+#budget-view .budget-v2-table tbody tr:last-child td { border-bottom: 0; }
+#budget-view .budget-v2-item-row:hover { background: var(--raised); }
+#budget-view .budget-v2-item-name { gap: 2px; }
+#budget-view .budget-v2-item-name small { color: var(--faint); font-size: 0.75rem; }
+#budget-view .budget-item-name-button {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: 500 0.875rem var(--font-text);
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+}
+#budget-view .budget-item-name-button:hover { color: var(--accent); }
+#budget-view .budget-item-name-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+#budget-view .budget-v2-item-row td.budget-col-cadence,
+#budget-view .budget-v2-item-row td.budget-col-asset { color: var(--muted); font-size: 0.8125rem; }
+#budget-view .budget-v2-table td.budget-col-amount { text-align: right; }
+#budget-view .budget-col-amount strong { display: block; font-weight: 600; }
+#budget-view .budget-col-amount small { display: block; color: var(--faint); font-size: 0.75rem; }
+#budget-view .budget-v2-table td.budget-row-actions { padding: 4px 12px 4px 0; text-align: right; }
+#budget-view .budget-add-row td { padding: 4px 20px 8px; }
+#budget-view .budget-add-item-action {
+    min-height: 36px;
+    padding: 8px 0;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: 600 0.8125rem var(--font-text);
+    cursor: pointer;
+}
+#budget-view .budget-add-item-action:hover { text-decoration: underline; text-underline-offset: 0.2em; }
+#budget-view .budget-add-item-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+#budget-view .budget-group-empty { color: var(--muted); font-size: 0.8125rem; }
+
+#budget-view .budget-action-menu .ww-menu-list button:disabled { color: var(--faint); cursor: not-allowed; background: transparent; }
+
+#budget-view .budget-add-group-form {
+    align-items: flex-end;
+    gap: 8px;
+    padding: 4px 0 0;
+}
+#budget-view .budget-add-group-form label { flex: 1 1 15rem; max-width: 24rem; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+#budget-view .budget-add-group-form input {
+    min-height: 40px;
+    padding: 8px 12px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    background: var(--bg);
+    color: var(--ink);
+    font-size: 1rem;
+}
+#budget-view .budget-add-group-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); outline: none; }
+#budget-view .budget-add-group-form .action-btn { min-height: 40px; }
+
+/* --- Editors (side drawers) --- */
+#budget-view .budget-line-editor-delete,
+#budget-view .budget-line-editor-delete.is-confirming {
+    border-color: rgba(248, 113, 113, 0.4);
+    color: #fca5a5;
+}
+#budget-view .budget-line-editor-delete.is-confirming { background: rgba(248, 113, 113, 0.12); }
+
+@media (max-width: 900px) {
+    #budget-view .budget-flow-layout { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+    #budget-view .budget-figures { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+    #budget-view .budget-figure.is-unallocated,
+    #budget-view .budget-figure.is-over { grid-column: 1 / -1; }
+    /* The split bar and the breakdown list replace the Sankey on phones. */
+    #budget-view .budget-flow-card { display: none; }
+    #budget-view .budget-group-head { padding-right: 6px; }
+    #budget-view .budget-group-header { grid-template-columns: minmax(0, 1fr) auto; padding: 14px 4px 14px 16px; gap: 10px; }
+    #budget-view .budget-group-share { display: none; }
+    #budget-view .budget-group-badge { display: none; }
+    #budget-view .budget-group-header { align-items: center; }
+    #budget-view .budget-group-header-total { flex-direction: row; align-items: center; gap: 8px; }
+    #budget-view .budget-configuration-header { flex-direction: row; align-items: center; justify-content: space-between; text-align: left; }
+    #budget-view .budget-configuration-header .budget-section-heading { text-align: left; }
+    #budget-view .budget-v2-table { display: table; width: 100%; table-layout: auto; }
+    #budget-view .budget-v2-table td.budget-col-amount { width: 1%; white-space: nowrap; }
+    #budget-view .budget-v2-table thead { display: none; }
+    #budget-view .budget-v2-table tbody { display: table-row-group; gap: 0; }
+    #budget-view .budget-v2-table tr { display: table-row; padding: 0; border: 0; border-radius: 0; background: transparent; }
+    #budget-view .budget-v2-table td { display: table-cell; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); }
+    #budget-view .budget-v2-table td::before { display: none; content: none; }
+    #budget-view .budget-v2-table td.budget-col-cadence,
+    #budget-view .budget-v2-table td.budget-col-asset { display: none; }
+    #budget-view .budget-v2-table td.budget-row-actions { display: table-cell; width: 44px; padding: 4px 8px 4px 0; }
+    #budget-view .budget-add-row td { padding: 4px 16px 8px; }
+    #budget-view .budget-add-group-form { width: 100%; }
+    #budget-view .budget-add-group-form label { max-width: none; flex-basis: 100%; }
+    #budget-view .budget-add-group-form .action-btn { flex: 1 1 100%; justify-content: center; }
+}

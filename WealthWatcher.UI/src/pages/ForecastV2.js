@@ -11,6 +11,8 @@ import { renderAccessibleChartData } from '../components/AccessibleChartData.js'
 import { currencyFormatter } from '../utils/formatters.js';
 import { calculateFireTarget, getIncludedFireAssetIds } from '../components/FireModel.js';
 import { getBudgetGroups, isIncomeBudgetGroup } from './budgetConfig.js';
+import { escapeHtml } from '../utils/html.js';
+import { chartTheme, fallbackSeriesColor, themedScale, themedTooltip } from '../utils/chartTheme.js';
 
 let forecastChart;
 let forecastSaveTimer;
@@ -24,7 +26,23 @@ const DEFAULT_MONTHLY_CONTRIBUTION = 1500;
 const DEFAULT_FORECAST_STRATEGY = 'fire-default';
 export const FIRST_LAST_ANNUALIZED_STRATEGY = 'first-last-annualized';
 export const FORECAST_CALCULATIONS_STORAGE_KEY = 'wealthwatcher_forecast_show_asset_calculations';
-const fallbackColors = ['#06b6d4', '#8b5cf6', '#f59e0b', '#10b981', '#ec4899', '#3b82f6', '#84cc16', '#f97316'];
+const MAX_WHAT_IF_EXTRA = 3000;
+// Client-side what-if: an extra monthly amount previewed on top of the saved
+// contributions. It is never persisted and resets to zero on request.
+let forecastWhatIfExtra = 0;
+let forecastWhatIfTimer;
+
+export function getForecastWhatIfExtra() {
+    return forecastWhatIfExtra;
+}
+
+export function setForecastWhatIfExtra(value) {
+    const amount = Number(value);
+    forecastWhatIfExtra = Number.isFinite(amount)
+        ? Math.min(MAX_WHAT_IF_EXTRA, Math.max(0, Math.round(amount)))
+        : 0;
+    return forecastWhatIfExtra;
+}
 
 function cloneSettings(settings) {
     if (settings === undefined || settings === null) return {};
@@ -226,7 +244,7 @@ export function getForecastStackColor(stackName, categories = store.state.CATEGO
             getRecordValue(candidate, 'DisplayName', 'displayName')]
             .some(value => String(value || '').trim().toLowerCase() === normalizedName));
     return getConfiguredColor(getRecordValue(category, 'Color', 'color'))
-        || fallbackColors[index % fallbackColors.length];
+        || fallbackSeriesColor(index);
 }
 
 export function populateForecastSettings() {
@@ -255,9 +273,9 @@ function setupForecastCalculationsToggle() {
     if (!host.querySelector?.('#forecast-show-asset-calculations')) {
         host.innerHTML = renderFeatureToggle({
             id: 'forecast-show-asset-calculations',
-            label: 'Show Asset Calculations',
+            label: 'Show',
             className: 'forecast-calculations-toggle',
-            title: 'Show or hide the per-asset rate calculations above the forecast chart.',
+            title: 'Show or hide the annual return used for each asset.',
             inputAttributes: {
                 'aria-controls': 'forecast-rate-sources'
             }
@@ -328,32 +346,151 @@ export function setupForecast() {
         event.preventDefault();
         scheduleSave();
     });
+    setupForecastWhatIf();
 }
+
+function updateForecastWhatIfControls() {
+    if (typeof document === 'undefined') return;
+    const slider = document.getElementById('forecast-what-if-extra');
+    if (slider && Number(slider.value) !== forecastWhatIfExtra) slider.value = String(forecastWhatIfExtra);
+    const value = document.getElementById('forecast-what-if-value');
+    if (value) value.innerText = `+${currencyFormatter.format(forecastWhatIfExtra).replace(/\.00$/, '')}`;
+    const reset = document.getElementById('forecast-what-if-reset');
+    if (reset) reset.hidden = forecastWhatIfExtra === 0;
+}
+
+function setupForecastWhatIf() {
+    if (typeof document === 'undefined') return;
+    const slider = document.getElementById('forecast-what-if-extra');
+    const reset = document.getElementById('forecast-what-if-reset');
+    slider?.addEventListener('input', event => {
+        setForecastWhatIfExtra(event.target.value);
+        updateForecastWhatIfControls();
+        clearTimeout(forecastWhatIfTimer);
+        forecastWhatIfTimer = setTimeout(() => { void loadForecastView({ preview: true }); }, 250);
+    });
+    reset?.addEventListener('click', () => {
+        setForecastWhatIfExtra(0);
+        updateForecastWhatIfControls();
+        clearTimeout(forecastWhatIfTimer);
+        void loadForecastView({ preview: true });
+        slider?.focus?.();
+    });
+    updateForecastWhatIfControls();
+}
+
+/**
+ * Configured category colours first; stacks without one (contributions,
+ * windfalls) take the first default hue no other stack is using, so two
+ * bands never share a colour.
+ */
+export function resolveForecastStackColors(stackOrder = [], categories = store.state.CATEGORIES) {
+    const configured = stackOrder.map(name => {
+        const normalizedName = String(name || '').trim().toLowerCase();
+        const category = (Array.isArray(categories) ? categories : []).find(candidate =>
+            [getRecordValue(candidate, 'Id', 'id'),
+                getRecordValue(candidate, 'Label', 'label'),
+                getRecordValue(candidate, 'DisplayName', 'displayName')]
+                .some(value => String(value || '').trim().toLowerCase() === normalizedName));
+        return getConfiguredColor(getRecordValue(category, 'Color', 'color'));
+    });
+    const used = new Set(configured.filter(Boolean).map(color => color.toLowerCase()));
+    const spare = chartTheme.categorical.filter(color => !used.has(color.toLowerCase()));
+    return configured.map((color, index) => {
+        if (color) return color;
+        const next = spare.shift();
+        return next || fallbackSeriesColor(index);
+    });
+}
+
+function readPointTotal(point) {
+    return Number(point?.Total ?? point?.total ?? 0);
+}
+
+function readPointDate(point) {
+    return String(point?.Date ?? point?.date ?? '');
+}
+
+/** Index of the first projected point at or above the target, or -1. */
+export function findTargetCrossingIndex(points = [], target = 0) {
+    if (!(target > 0)) return -1;
+    return points.findIndex(point => readPointTotal(point) >= target);
+}
+
+function formatPointMonth(point) {
+    const date = new Date(`${readPointDate(point).slice(0, 7)}-01T00:00:00`);
+    return Number.isNaN(date.valueOf()) ? readPointDate(point) : date.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' });
+}
+
+// Draws a labelled vertical marker where the stack first reaches the target.
+const targetCrossingPlugin = {
+    id: 'forecastTargetCrossing',
+    afterDatasetsDraw(chart, _args, options) {
+        const index = options?.index;
+        if (!Number.isInteger(index) || index < 0) return;
+        const x = chart.scales.x?.getPixelForValue(index);
+        const area = chart.chartArea;
+        if (!Number.isFinite(x) || !area) return;
+        const { ctx } = chart;
+        ctx.save();
+        ctx.strokeStyle = chartTheme.ink;
+        ctx.globalAlpha = 0.7;
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(x, area.top);
+        ctx.lineTo(x, area.bottom);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+        ctx.font = `600 12px ${chartTheme.fontFamily}`;
+        const label = options.label || '';
+        const width = ctx.measureText(label).width;
+        const alignRight = x + 8 + width > area.right;
+        ctx.textAlign = alignRight ? 'right' : 'left';
+        ctx.textBaseline = 'top';
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = chartTheme.surface;
+        const labelX = alignRight ? x - 8 : x + 8;
+        ctx.strokeText(label, labelX, area.top + 4);
+        ctx.fillStyle = chartTheme.ink;
+        ctx.fillText(label, labelX, area.top + 4);
+        ctx.restore();
+    }
+};
 
 export function createProjectionChartConfig(points, stackOrder, target, categories = store.state.CATEGORIES) {
     const money = value => new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'GBP' }).format(value);
+    const compact = value => new Intl.NumberFormat('en-GB', { notation: 'compact', style: 'currency', currency: 'GBP' }).format(value);
+    const colors = resolveForecastStackColors(stackOrder, categories);
     const datasets = stackOrder.map((name, index) => ({
         label: name,
         data: points.map(point => point.Values[name] || 0),
-        borderColor: getForecastStackColor(name, categories, index),
-        backgroundColor: `${getForecastStackColor(name, categories, index)}99`,
-        borderWidth: 1.5, pointRadius: 2, fill: true
+        borderColor: colors[index],
+        backgroundColor: `${colors[index]}59`,
+        borderWidth: 1.5, pointRadius: 0, pointHoverRadius: 3, fill: true, tension: 0.25
     }));
     datasets.push({
-        label: 'FIRE Target', data: points.map(() => target), borderColor: '#ef4444',
-        borderWidth: 2, borderDash: [10, 5], pointRadius: 0, fill: false, stack: 'target'
+        label: 'FIRE Target', data: points.map(() => target), borderColor: chartTheme.muted,
+        borderWidth: 1.5, borderDash: [6, 5], pointRadius: 0, pointHoverRadius: 0, fill: false, stack: 'target'
     });
+    const crossingIndex = findTargetCrossingIndex(points, target);
     return {
         type: 'line',
         data: {
-            labels: points.map(p => new Date(`${p.Date}T00:00:00`).toLocaleDateString('en-GB', { month: 'short', year: 'numeric' })),
+            labels: points.map(formatPointMonth),
             datasets
         },
+        plugins: [targetCrossingPlugin],
         options: {
             responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
             plugins: {
-                legend: { position: 'bottom', labels: { color: '#a0aec0', padding: 16 } },
-                tooltip: { callbacks: {
+                forecastTargetCrossing: {
+                    index: crossingIndex,
+                    label: crossingIndex >= 0 ? `Target reached · ${formatPointMonth(points[crossingIndex])}` : ''
+                },
+                legend: { position: 'bottom', labels: { color: chartTheme.muted, padding: 16, usePointStyle: true, boxWidth: 8, boxHeight: 8 } },
+                tooltip: themedTooltip({ callbacks: {
                     label: c => window.isObfuscated ? `${c.dataset.label}: £***` : `${c.dataset.label}: ${money(c.parsed.y)}`,
                     footer(items) {
                         const point = points[items[0]?.dataIndex];
@@ -362,13 +499,12 @@ export function createProjectionChartConfig(points, stackOrder, target, categori
                         return [`Total: ${money(point.Total)}`, `FIRE target: ${money(target)}`,
                             point.Total >= target ? 'FIRE target reached' : 'FIRE target not reached'];
                     }
-                }}
+                }})
             },
             scales: {
-                x: { stacked: true, grid: { color: 'rgba(255,255,255,.05)' }, ticks: { color: '#a0aec0', maxTicksLimit: 12 } },
-                y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(255,255,255,.05)' },
-                    ticks: { color: '#a0aec0', callback: value => window.isObfuscated ? '£***' :
-                        new Intl.NumberFormat('en-GB', { notation: 'compact', style: 'currency', currency: 'GBP' }).format(value) } }
+                x: themedScale({ stacked: true, grid: { display: false }, ticks: { color: chartTheme.faint, maxTicksLimit: 8, maxRotation: 0, autoSkipPadding: 16 } }),
+                y: themedScale({ stacked: true, beginAtZero: true,
+                    ticks: { color: chartTheme.faint, padding: 8, maxTicksLimit: 6, callback: value => window.isObfuscated ? '£***' : compact(value) } })
             }
         }
     };
@@ -485,9 +621,13 @@ function clearForecastResults() {
         return;
     }
 
-    ['forecast-fire-date', 'forecast-time-remaining', 'forecast-age'].forEach(id => {
+    ['forecast-fire-date', 'forecast-time-remaining', 'forecast-age', 'forecast-current-value'].forEach(id => {
         const element = document.getElementById(id);
         if (element) element.innerText = '--';
+    });
+    ['forecast-headline', 'forecast-subline'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.innerText = id === 'forecast-headline' ? 'Wealth forecast' : '';
     });
     const trend = document.getElementById('forecast-historical-trend');
     if (trend) {
@@ -545,16 +685,80 @@ function hitResult(current, target, months, date) {
         remaining: parts.join(', ') || 'Less than 1 Month', hit: new Date(year, month - 1) };
 }
 
+function ageAt(date, dob) {
+    if (!date || !dob) return null;
+    const birth = new Date(`${dob}T00:00:00`);
+    if (Number.isNaN(birth.valueOf())) return null;
+    let years = date.getFullYear() - birth.getFullYear();
+    if (date < new Date(date.getFullYear(), birth.getMonth(), birth.getDate())) years--;
+    return years;
+}
+
 function summary(prefix, result, dob) {
     document.getElementById(`${prefix}-fire-date`).innerText = result.date;
     document.getElementById(`${prefix}-time-remaining`).innerText = result.remaining;
     const age = document.getElementById(`${prefix}-age`);
     if (!age) return;
-    if (!result.hit || !dob) { age.innerText = '--'; return; }
-    const birth = new Date(`${dob}T00:00:00`);
-    let years = result.hit.getFullYear() - birth.getFullYear();
-    if (result.hit < new Date(result.hit.getFullYear(), birth.getMonth(), birth.getDate())) years--;
-    age.innerText = `${years} Years`;
+    const years = ageAt(result.hit, dob);
+    age.innerText = years === null ? '--' : `${years} Years`;
+}
+
+function formatShortMoney(value) {
+    const amount = Number(value) || 0;
+    if (Math.abs(amount) >= 1e6) return `£${(amount / 1e6).toFixed(2).replace(/\.?0+$/, '')}m`;
+    if (Math.abs(amount) >= 1e3) return `£${Math.round(amount / 1e3)}k`;
+    return `£${Math.round(amount)}`;
+}
+
+/**
+ * Builds the headline and supporting sentence for a forecast result. The
+ * headline states the finding, so it changes with the projection status.
+ */
+export function describeForecastResult({ result, target, dob, whatIfExtra = 0 } = {}) {
+    const targetLabel = formatShortMoney(target);
+    let headline;
+    let detail;
+    if (result?.date === 'Achieved') {
+        headline = `You have reached your ${targetLabel} FIRE target`;
+        detail = 'Your included assets already meet the target.';
+    } else if (result?.hit) {
+        headline = `On course to reach ${targetLabel} in ${result.date}`;
+        const years = ageAt(result.hit, dob);
+        const remaining = String(result.remaining || '').toLowerCase();
+        detail = `${remaining ? `${remaining.charAt(0).toUpperCase()}${remaining.slice(1)} from now` : 'Soon'}${years === null ? '' : `, at age ${years}`}.`;
+    } else {
+        headline = `Not on course to reach ${targetLabel}`;
+        detail = 'At these assumptions the projection never reaches the target.';
+    }
+    if (whatIfExtra > 0) {
+        detail += ` Previewing ${currencyFormatter.format(whatIfExtra).replace(/\.00$/, '')} more a month; not saved.`;
+    }
+    return { headline, detail };
+}
+
+function projectionPointDate(point) {
+    const date = new Date(`${String(point?.Date ?? point?.date ?? '').slice(0, 7)}-01T00:00:00`);
+    return Number.isNaN(date.valueOf()) ? null : date;
+}
+
+/** One row per calendar year: the last projected point of each year. */
+export function buildForecastYearRows(points = [], stackOrder = [], target = 0, dob = '') {
+    const byYear = new Map();
+    points.forEach(point => {
+        const date = projectionPointDate(point);
+        if (date) byYear.set(date.getFullYear(), { point, date });
+    });
+    return [...byYear.values()].map(({ point, date }) => {
+        const total = Number(point.Total ?? point.total ?? 0);
+        const row = {
+            date: date.toLocaleDateString('en-GB', { month: 'short', year: 'numeric' }),
+            age: ageAt(date, dob) ?? '—',
+            total,
+            share: target > 0 ? `${Math.round((total / target) * 100)}%` : '—'
+        };
+        stackOrder.forEach(name => { row[`stack:${name}`] = Number(point.Values?.[name] ?? 0); });
+        return row;
+    });
 }
 
 export function getBudgetForecastContributions() {
@@ -590,12 +794,13 @@ function getIncludedAssets(fire = {}) {
     return getIncludedFireAssetIds(fire, store.state.CATEGORIES);
 }
 
-export function buildForecastRequest(settings = store.state.forecastSettings || {}, target, fire = store.state.fireSettings || {}) {
+export function buildForecastRequest(settings = store.state.forecastSettings || {}, target, fire = store.state.fireSettings || {}, whatIf = {}) {
     const contributionInputs = getForecastContributionInputs(settings);
+    const extra = Number(whatIf?.extraMonthly) > 0 ? Number(whatIf.extraMonthly) : 0;
     return {
         target,
         annualReturn: settings.annualReturn ?? DEFAULT_ANNUAL_RETURN,
-        monthlyContribution: contributionInputs.monthlyContribution,
+        monthlyContribution: Number(contributionInputs.monthlyContribution) + extra,
         contributions: contributionInputs.contributions,
         forecastStrategy: getForecastCalculationStrategy(settings),
         windfalls: fire.includeWindfalls === false ? [] : (fire.windfalls || []),
@@ -730,25 +935,43 @@ export function renderHistoricalRateSources(rates = forecastRateSources, visible
         const source = String(rate.Source ?? rate.source ?? '');
         const sourceLabel = source === 'fallback' ? 'FIRE/default fallback' : getForecastStrategyDetails(source).label;
         const assetName = rate.AssetName ?? rate.assetName ?? rate.AssetType ?? rate.assetType ?? 'Asset';
-        row.innerText = `${assetName}: ${percentage.toFixed(2)}% (${sourceLabel}${periods ? `, ${periods} month${periods === 1 ? '' : 's'}` : ''})`;
+        const basis = `${sourceLabel}${periods ? `, ${periods} month${periods === 1 ? '' : 's'}` : ''}`;
+        row.className = 'forecast-rate-row';
+        row.title = `${assetName}: ${percentage.toFixed(2)}% (${basis})`;
+        row.innerHTML = `<span class="forecast-rate-name">${escapeHtml(assetName)}</span><b class="ww-num">${escapeHtml(percentage.toFixed(2))}%</b><small>${escapeHtml(basis)}</small>`;
         container.appendChild(row);
     });
 }
 
-export async function loadForecastView() {
+function updateForecastStrategyDescription(strategyValue) {
+    const description = document.getElementById('forecast-strategy-description');
+    if (!description) return;
+    const details = getForecastStrategyDetails(strategyValue);
+    description.innerText = `${details.description} Changing the strategy saves it with your Forecast settings.`;
+}
+
+export async function loadForecastView({ preview = false } = {}) {
     const requestId = forecastRequests.next();
-    setPageLoading('forecast-view', true);
-    setForecastPageState(PAGE_STATUS.LOADING);
+    // A what-if preview keeps the current results on screen while it updates.
+    if (!preview) {
+        setPageLoading('forecast-view', true);
+        setForecastPageState(PAGE_STATUS.LOADING);
+    }
     const fire = store.state.fireSettings || {};
     const settings = store.state.forecastSettings || {};
     showForecastAssetCalculations = getForecastAssetCalculationsPreference();
     setupForecastCalculationsToggle();
     populateForecastSettings();
+    updateForecastWhatIfControls();
     const target = getForecastTargetFromFireSettings(fire);
+    const targetValue = document.getElementById('forecast-target-value');
+    if (targetValue) targetValue.innerText = currencyFormatter.format(target).replace(/\.00$/, '');
+    const targetLink = document.getElementById('forecast-target-link');
+    if (targetLink) targetLink.hidden = !isFeatureEnabled('tracker');
     try {
         const data = await fetchFreshStrict(`${API_BASE_URL}/wealth/forecast`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(buildForecastRequest(settings, target, fire))
+            body: JSON.stringify(buildForecastRequest(settings, target, fire, { extraMonthly: forecastWhatIfExtra }))
         });
         if (!forecastRequests.isCurrent(requestId)) return data;
         if (!data || typeof data !== 'object') {
@@ -765,20 +988,24 @@ export async function loadForecastView() {
         }
         hideLegacyForecastPanels();
         setForecastPageState(PAGE_STATUS.READY);
+        const stackOrder = data.StackOrder || data.stackOrder || [];
         forecastChart = showChart('forecastExpectedChart', forecastChart, points,
-            data.StackOrder || data.stackOrder || [], target, categories);
+            stackOrder, target, categories);
+        const yearRows = buildForecastYearRows(points, stackOrder, target, settings.dateOfBirth);
         renderAccessibleChartData(document.getElementById('forecast-chart-data'), {
-            summary: 'View forecast data',
-            caption: 'Projected total wealth and the FIRE target for each forecast period.',
-            headers: [{ key: 'date', label: 'Period' }, { key: 'total', label: 'Projected total' }, { key: 'target', label: 'FIRE target' }],
-            rows: points.map(point => ({
-                date: point.Date || point.date,
-                total: point.Total ?? point.total ?? 0,
-                target
-            })),
+            summary: 'Year by year',
+            caption: `Projected value of each included asset at the last forecast point in each year, against the FIRE target of ${currencyFormatter.format(target)}.`,
+            headers: [
+                { key: 'date', label: 'Date' },
+                ...(settings.dateOfBirth ? [{ key: 'age', label: 'Age' }] : []),
+                ...stackOrder.map(name => ({ key: `stack:${name}`, label: name })),
+                { key: 'total', label: 'Total' },
+                { key: 'share', label: 'Of target' }
+            ],
+            rows: yearRows,
             formatCell: (row, key) => {
-                if (key === 'date') return row.date;
-                return globalThis.window?.isObfuscated ? '£***' : currencyFormatter.format(row[key]);
+                if (key === 'date' || key === 'age' || key === 'share') return row[key];
+                return globalThis.window?.isObfuscated ? '£***' : currencyFormatter.format(row[key]).replace(/\.\d\d$/, '');
             }
         });
         const selectedStrategy = data.SelectedStrategy || data.selectedStrategy
@@ -790,9 +1017,28 @@ export async function loadForecastView() {
             status.innerText = `${details.label} · ${rates.length} asset rate${rates.length === 1 ? '' : 's'}`;
             status.title = details.description;
         }
+        updateForecastStrategyDescription(selectedStrategy);
         renderHistoricalRateSources(rates);
-        summary('forecast', hitResult(data.CurrentNW ?? data.currentNW, target,
-            data.TargetHitMonth ?? data.targetHitMonth, data.TargetHitDate ?? data.targetHitDate), settings.dateOfBirth);
+        const result = hitResult(data.CurrentNW ?? data.currentNW, target,
+            data.TargetHitMonth ?? data.targetHitMonth, data.TargetHitDate ?? data.targetHitDate);
+        summary('forecast', result, settings.dateOfBirth);
+        const description = describeForecastResult({
+            result, target, dob: settings.dateOfBirth, whatIfExtra: forecastWhatIfExtra
+        });
+        const headline = document.getElementById('forecast-headline');
+        if (headline) {
+            // Keep the target amount blurred in privacy mode.
+            const targetLabel = escapeHtml(formatShortMoney(target));
+            headline.innerHTML = escapeHtml(description.headline)
+                .replace(targetLabel, `<span class="obfuscate-val">${targetLabel}</span>`);
+        }
+        const subline = document.getElementById('forecast-subline');
+        if (subline) subline.innerText = description.detail;
+        const currentValue = document.getElementById('forecast-current-value');
+        if (currentValue) {
+            const current = Number(data.CurrentNW ?? data.currentNW);
+            currentValue.innerText = Number.isFinite(current) ? formatShortMoney(current) : '--';
+        }
     } catch (error) {
         if (!forecastRequests.isCurrent(requestId)) return;
         setForecastPageState(PAGE_STATUS.ERROR);

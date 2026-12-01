@@ -1,0 +1,423 @@
+/* History page layer (design system v2). Loaded after style.css.
+   The title states the finding, a ruled row of five figures sits under it,
+   then one large net worth chart and lighter category small multiples. */
+
+#history-view .history-page-header {
+    animation: none;
+    margin-bottom: 1.25rem;
+}
+
+#history-view .history-heading {
+    min-width: 0;
+}
+
+#history-view .ww-page-lede {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    align-items: baseline;
+}
+
+#history-view .ww-page-lede #history-finding-detail:empty {
+    display: none;
+}
+
+#history-view .history-header-note {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--faint);
+    font-size: 0.8125rem;
+    white-space: nowrap;
+}
+
+#history-view .history-live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--up);
+    box-shadow: none;
+    animation: none;
+}
+
+#history-view .history-controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+}
+
+/* Labelled switch for the trend line */
+#history-view .history-trend-switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 42px;
+    padding: 6px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#history-view .history-trend-switch:hover {
+    color: var(--ink);
+}
+
+#history-view .history-trend-switch input {
+    appearance: none;
+    position: relative;
+    width: 30px;
+    height: 18px;
+    margin: 0;
+    border-radius: 9px;
+    background: var(--line);
+    cursor: pointer;
+    transition: background-color 0.15s;
+}
+
+#history-view .history-trend-switch input::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--ink);
+    transition: transform 0.15s;
+}
+
+#history-view .history-trend-switch input:checked {
+    background: var(--accent);
+}
+
+#history-view .history-trend-switch input:checked::after {
+    transform: translateX(12px);
+    background: var(--accent-ink);
+}
+
+#history-view .history-trend-switch input:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Five-figure stats row */
+#history-view .history-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    margin-bottom: 1.25rem;
+}
+
+#history-view .history-stats .ww-stat b {
+    font-size: 1.25rem;
+    letter-spacing: -0.01em;
+}
+
+#history-view .history-stats .ww-stat small {
+    display: block;
+}
+
+#history-view .history-summary-value.ww-up { color: var(--up); }
+#history-view .history-summary-value.ww-down { color: var(--down); }
+
+/* Main chart */
+#history-view .history-main-chart {
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: none;
+    border: 0;
+    box-shadow: none;
+}
+
+#history-view .history-chart-canvas {
+    position: relative;
+    height: 360px;
+}
+
+#history-view .history-chart-canvas canvas {
+    width: 100% !important;
+    height: 100% !important;
+}
+
+#history-view .history-chart-key {
+    position: static;
+    margin: 0.5rem 0 0;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+#history-view .history-chart-key span {
+    display: inline-flex;
+    align-items: center;
+}
+
+#history-view .history-key-line {
+    display: inline-block;
+    width: 16px;
+    height: 0;
+    margin-right: 6px;
+    border-top: 2px solid var(--accent);
+    background: none;
+}
+
+#history-view .history-key-line-trend {
+    border-top: 2px dashed var(--muted);
+}
+
+#history-view .history-data-table {
+    margin-top: 1rem;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+#history-view .history-data-table summary {
+    padding: 12px 20px;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+#history-view .history-data-table .chart-data-caption {
+    margin: 0 20px 8px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+#history-view .history-data-table .chart-data-table-wrap {
+    max-height: 340px;
+    overflow: auto;
+}
+
+#history-view .history-data-table .chart-data-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.8125rem;
+    font-variant-numeric: tabular-nums;
+}
+
+#history-view .history-data-table th,
+#history-view .history-data-table td {
+    padding: 8px 20px;
+    border-top: 1px solid var(--line-soft);
+    text-align: right;
+    white-space: nowrap;
+}
+
+#history-view .history-data-table th {
+    position: sticky;
+    top: 0;
+    background: var(--surface);
+    color: var(--faint);
+    font-weight: 500;
+}
+
+#history-view .history-data-table th:first-child,
+#history-view .history-data-table td:first-child {
+    text-align: left;
+}
+
+/* Category small multiples */
+#history-view .history-breakdown-section {
+    margin: 0;
+}
+
+#history-view .history-section-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.25rem 1rem;
+    margin: 2.5rem 0 0.875rem;
+}
+
+#history-view .history-section-heading .ww-section-title {
+    margin: 0;
+}
+
+#history-view .history-section-caption {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.875rem;
+}
+
+#history-view .history-category-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
+    gap: 16px;
+}
+
+#history-view .history-category-card {
+    min-width: 0;
+    padding: 16px 18px;
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius);
+    background: var(--surface);
+}
+
+#history-view .history-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+#history-view .history-card-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    margin: 0;
+    color: var(--ink);
+    font-family: var(--font-text);
+    font-size: 0.875rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+
+#history-view .history-card-title span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#history-view .history-card-dot {
+    flex: 0 0 auto;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--history-accent);
+    box-shadow: none;
+}
+
+#history-view .history-card-share {
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+
+#history-view .history-card-value {
+    margin: 8px 0 2px;
+    font-family: var(--font-figure);
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+}
+
+#history-view .history-card-meta {
+    display: flex;
+    justify-content: flex-start;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    font-weight: 500;
+}
+
+#history-view .history-card-meta.ww-up { color: var(--up); }
+#history-view .history-card-meta.ww-down { color: var(--down); }
+
+#history-view .history-canvas-container {
+    position: relative;
+    height: 96px;
+    margin-top: 12px;
+}
+
+#history-view .history-card-range {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 8px;
+    color: var(--faint);
+    font-size: 0.75rem;
+}
+
+#history-view .history-card-range b {
+    color: var(--muted);
+    font-weight: 500;
+}
+
+@media (max-width: 1000px) {
+    #history-view .history-stats {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    #history-view .history-stats .ww-stat:nth-child(4) {
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    #history-view .history-stats .ww-stat:nth-child(n + 4) {
+        border-top: 1px solid var(--line-soft);
+    }
+}
+
+@media (max-width: 640px) {
+    #history-view .history-controls {
+        width: 100%;
+    }
+
+    #history-view .history-controls .period-picker {
+        flex: 1 1 100%;
+        overflow-x: auto;
+    }
+
+    #history-view .history-controls .period-btn {
+        flex: 1 1 0;
+        padding-left: 6px;
+        padding-right: 6px;
+    }
+
+    #history-view .history-stats {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    #history-view .history-stats .ww-stat:nth-child(n) {
+        padding-left: 0;
+        border-left: 0;
+    }
+
+    #history-view .history-stats .ww-stat:nth-child(even) {
+        padding-left: 12px;
+        border-left: 1px solid var(--line-soft);
+    }
+
+    #history-view .history-stats .ww-stat:nth-child(n + 3) {
+        border-top: 1px solid var(--line-soft);
+    }
+
+    #history-view .history-stats .ww-stat:last-child {
+        grid-column: 1 / -1;
+    }
+
+    #history-view .history-chart-canvas {
+        height: 240px;
+    }
+
+    #history-view .history-data-table th,
+    #history-view .history-data-table td {
+        padding: 8px 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #history-view .history-trend-switch input,
+    #history-view .history-trend-switch input::after {
+        transition: none;
+    }
+}
+
+/* Old mobile rules stack <header> as a column; keep the heading from
+   inheriting the shared 22rem flex-basis as a height. */
+@media (max-width: 768px) {
+    #history-view .history-page-header > .history-heading {
+        flex: 0 0 auto;
+    }
+}

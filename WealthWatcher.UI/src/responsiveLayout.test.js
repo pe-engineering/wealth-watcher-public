@@ -42,7 +42,7 @@ test('public demo banner is fixed above the page and preserves its layout space'
     assert.match(stylesheet, /body\.demo-mode\s*\{[\s\S]*padding-top:\s*calc\(var\(--demo-banner-height[\s\S]*var\(--demo-app-bar-height/);
     assert.match(stylesheet, /\.demo-mode \.top-nav\s*\{[\s\S]*position:\s*fixed[\s\S]*top:\s*var\(--demo-banner-height[\s\S]*z-index:\s*100/);
     assert.ok(topNavRule);
-    assert.match(topNavRule, /background:\s*#0f172a/);
+    assert.match(topNavRule, /background:\s*#0b1018/);
     assert.match(topNavRule, /backdrop-filter:\s*none/);
     assert.match(topNavRule, /-webkit-backdrop-filter:\s*none/);
     assert.doesNotMatch(topNavRule, /background:\s*(?:transparent|rgba)/);

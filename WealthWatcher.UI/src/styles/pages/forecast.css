@@ -1,0 +1,105 @@
+/* forecast page layer (design system v2). Loaded after style.css.
+   Headline finding, a ruled row of four figures, the stacked projection
+   beside its assumptions, then a year-by-year table. */
+
+#forecast-view .forecast-page-head .ww-page-title { max-width: 24ch; }
+#forecast-view .ww-page-actions a { text-decoration: none; }
+#forecast-view .forecast-results { max-width: none; margin: 0; }
+#forecast-view .forecast-kpis { margin-bottom: 20px; }
+#forecast-view .forecast-kpis b { font-size: 1.375rem; letter-spacing: -0.01em; }
+
+#forecast-view .forecast-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 20px;
+    align-items: stretch;
+}
+
+/* Chart panel */
+#forecast-view .forecast-main-chart {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+    min-height: 460px;
+    padding: 18px 20px 14px;
+    background: var(--surface);
+    border-color: var(--line-soft);
+    overflow: visible;
+}
+#forecast-view .forecast-chart-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+#forecast-view .forecast-chart-heading .ww-panel-title { margin: 0; }
+#forecast-view #forecast-historical-trend { display: inline; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+#forecast-view .forecast-chart-canvas { position: relative; flex: 1 1 auto; min-height: 380px; }
+
+/* Assumptions panel */
+#forecast-view .forecast-assumptions { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 18px 20px; }
+#forecast-view .forecast-strategy-field { flex: 0 0 auto; max-width: none; margin: 0 0 14px; }
+#forecast-view .forecast-strategy-field label { margin-bottom: 6px; color: var(--muted); font-size: 0.8125rem; font-weight: 500; }
+#forecast-view .forecast-hint { margin: 6px 0 0; color: var(--muted); font-size: 0.8125rem; line-height: 1.45; }
+#forecast-view .forecast-rates-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+#forecast-view .forecast-rates-head h3 { margin: 0; font-size: 0.875rem; font-weight: 600; }
+#forecast-view .forecast-calculations-toggle { padding: 0; font-size: 0.8125rem; }
+#forecast-view .forecast-rate-sources { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 6px 0 0; color: var(--muted); font-size: 0.875rem; }
+#forecast-view .forecast-rate-sources[hidden] { display: none; }
+#forecast-view .forecast-rate-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 12px;
+    padding: 8px 0;
+    border-top: 1px solid var(--line-soft);
+}
+#forecast-view .forecast-rate-row:first-child { border-top: 0; }
+#forecast-view .forecast-rate-name { color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#forecast-view .forecast-rate-row b { color: var(--ink); font-weight: 600; text-align: right; }
+#forecast-view .forecast-rate-row small { grid-column: 1 / -1; color: var(--faint); font-size: 0.75rem; }
+
+#forecast-view .forecast-what-if { margin-top: auto; padding-top: 16px; border-top: 1px solid var(--line-soft); }
+#forecast-view .forecast-what-if-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+#forecast-view .forecast-what-if-head label { color: var(--ink); font-size: 0.875rem; font-weight: 600; }
+#forecast-view .forecast-what-if-head b { font-family: var(--font-figure); font-size: 1.125rem; font-weight: 600; color: var(--accent); }
+#forecast-view #forecast-what-if-extra { width: 100%; height: 32px; margin: 6px 0 0; accent-color: var(--accent); }
+#forecast-view #forecast-what-if-extra:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#forecast-view #forecast-what-if-reset { margin-top: 10px; }
+
+/* Year by year */
+#forecast-view .forecast-yearly { margin: 20px 0 0; border-top: 1px solid var(--line-soft); color: var(--ink); font-size: 0.875rem; }
+#forecast-view .forecast-yearly > summary {
+    display: flex;
+    justify-content: space-between;
+    padding: 14px 20px;
+    color: var(--ink);
+    font-family: var(--font-figure);
+    font-size: 0.9375rem;
+    font-weight: 600;
+}
+#forecast-view .forecast-yearly > summary::after { content: ""; width: 8px; height: 8px; margin-top: 4px; border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg); transition: transform 0.2s; }
+#forecast-view .forecast-yearly[open] > summary::after { transform: rotate(-135deg); }
+#forecast-view .forecast-yearly .chart-data-caption { margin: 0; padding: 0 20px 10px; color: var(--muted); font-size: 0.8125rem; }
+#forecast-view .forecast-yearly .chart-data-table-wrap { max-height: 28rem; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
+#forecast-view .forecast-yearly .chart-data-table { min-width: 32rem; background: transparent; font-variant-numeric: tabular-nums; }
+#forecast-view .forecast-yearly .chart-data-table th { background: var(--surface); color: var(--faint); font-size: 0.75rem; font-weight: 500; text-align: right; white-space: nowrap; }
+#forecast-view .forecast-yearly .chart-data-table td { border-bottom-color: var(--line-soft); text-align: right; white-space: nowrap; }
+#forecast-view .forecast-yearly .chart-data-table th:first-child,
+#forecast-view .forecast-yearly .chart-data-table td:first-child { padding-left: 20px; text-align: left; }
+#forecast-view .forecast-yearly .chart-data-table tbody tr:hover { background: var(--raised); }
+
+@media (max-width: 1000px) {
+    #forecast-view .forecast-split { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 768px) {
+    #forecast-view .ww-page-head > :first-child { flex: 0 0 auto; width: 100%; }
+    #forecast-view .ww-page-actions { width: 100%; }
+    #forecast-view .ww-page-actions .action-btn { flex: 1 1 auto; justify-content: center; }
+}
+@media (max-width: 640px) {
+    #forecast-view .forecast-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #forecast-view .forecast-kpis .ww-stat:nth-child(3) { padding-left: 0; border-left: 0; }
+    #forecast-view .forecast-kpis .ww-stat:nth-child(n+3) { border-top: 1px solid var(--line-soft); }
+    #forecast-view .forecast-kpis b { font-size: 1.125rem; }
+    #forecast-view .forecast-main-chart { min-height: 0; height: auto; padding: 16px 12px 12px; }
+    #forecast-view .forecast-chart-canvas { min-height: 300px; }
+    #forecast-view .forecast-assumptions { padding: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    #forecast-view .forecast-yearly > summary::after { transition: none; }
+}

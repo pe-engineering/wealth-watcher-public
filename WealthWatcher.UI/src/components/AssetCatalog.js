@@ -21,7 +21,7 @@ const catalogState = {
     query: '',
     assetKindId: '',
     assetGroupId: '',
-    view: 'board'
+    view: 'list'
 };
 const catalogFilterState = {
     kind: { query: '', open: false, activeIndex: -1 },
@@ -139,6 +139,9 @@ export function setupAssetCatalog({ refresh } = {}) {
     });
 
     catalogue.addEventListener('click', event => {
+        // The ⋯ row menu is a native <details>; let it open without also
+        // triggering the row's edit action.
+        if (event.target.closest?.('.ww-menu > summary')) return;
         const retryTarget = event.target.closest?.('[data-catalog-retry]');
         if (retryTarget) {
             event.preventDefault();
@@ -150,6 +153,7 @@ export function setupAssetCatalog({ refresh } = {}) {
         if (archiveTarget) {
             event.preventDefault();
             event.stopPropagation();
+            archiveTarget.closest?.('details.ww-menu')?.removeAttribute('open');
             const asset = findAsset(archiveTarget.dataset.archiveValue);
             if (asset) {
                 archiveValue({
@@ -178,6 +182,7 @@ export function setupAssetCatalog({ refresh } = {}) {
         if (moveTarget) {
             event.preventDefault();
             event.stopPropagation();
+            moveTarget.closest?.('details.ww-menu')?.removeAttribute('open');
             openValueEditor(moveTarget.dataset.moveAsset, { focusGroup: true });
             return;
         }
@@ -195,6 +200,7 @@ export function setupAssetCatalog({ refresh } = {}) {
     });
     catalogue.addEventListener('keydown', event => {
         if (event.target.closest?.('[data-archive-value]')) return;
+        if (event.target.closest?.('.ww-menu > summary')) return;
         const moveTarget = event.target.closest?.('[data-move-asset]');
         if (moveTarget && (event.key === 'Enter' || event.key === ' ')) {
             event.preventDefault();
@@ -984,7 +990,10 @@ export function renderAssetKindManager(assetKinds, assetGroups) {
                     <span class="catalog-kind-count">${formatAssetCount(assetCount)}</span>
                     ${isSystemKind ? '<span class="catalog-kind-system">System Type</span>' : ''}
                 </button>
-                ${isSystemKind ? '' : `<button type="button" class="catalog-inline-archive" data-archive-value="${escapeHtml(valueId)}" aria-label="Archive Type ${escapeHtml(label)}" title="Archive Type">&times;</button>`}
+                ${isSystemKind ? '' : renderRowMenu(label, 'Type', [
+                    `<button type="button" data-edit-value="${escapeHtml(valueId)}">Edit Type</button>`,
+                    `<button type="button" class="is-danger" data-archive-value="${escapeHtml(valueId)}" aria-label="Archive Type ${escapeHtml(label)}">Archive Type</button>`
+                ])}
             </div>`;
     }).join('');
 }
@@ -1084,11 +1093,14 @@ function renderAssetList(assets, assetKinds, assetGroups, allAssets = assets) {
                 <span class="catalog-list-asset"><span class="catalog-value-dot" style="background:${safeCssColor(kind?.Color || asset.Color)}"></span><strong>${escapeHtml(label)}</strong></span>
                 <span class="catalog-list-type">${escapeHtml(kindLabel)}</span>
                 <span class="catalog-list-group">${escapeHtml(groupLabel)}</span>
-                <span class="catalog-list-status">${needsAttention ? 'Needs attention' : 'Ready'}</span>
+                <span class="catalog-list-status${needsAttention ? ' is-attention' : ''}">${needsAttention ? 'Needs a Type' : 'Ready'}</span>
                 <span class="catalog-list-actions">
-                    <button type="button" class="catalog-list-edit" data-edit-value="${escapeHtml(valueId)}">Edit</button>
-                    <button type="button" class="catalog-list-move" data-move-asset="${escapeHtml(valueId)}">Move</button>
-                    <button type="button" class="catalog-inline-archive" data-archive-value="${escapeHtml(valueId)}" aria-label="Archive asset ${escapeHtml(label)}" title="Archive asset">&times;</button>
+                    ${renderRowMenu(label, 'asset', [
+                        `<button type="button" class="catalog-list-edit" data-edit-value="${escapeHtml(valueId)}">Edit</button>`,
+                        `<button type="button" class="catalog-list-move" data-move-asset="${escapeHtml(valueId)}">Move to another Group</button>`,
+                        '<hr>',
+                        `<button type="button" class="is-danger" data-archive-value="${escapeHtml(valueId)}" aria-label="Archive asset ${escapeHtml(label)}">Archive</button>`
+                    ])}
                 </span>
             </div>`;
     }).join('');
@@ -1099,10 +1111,21 @@ function renderAssetList(assets, assetKinds, assetGroups, allAssets = assets) {
             <span role="columnheader">Type</span>
             <span role="columnheader">Group</span>
             <span role="columnheader">Status</span>
-            <span role="columnheader">Actions</span>
+            <span role="columnheader"><span class="sr-only">Actions</span></span>
         </div>
         ${rows}
     </div>`;
+}
+
+/**
+ * Row-level actions behind a ⋯ menu so destructive actions are one step away
+ * from the row rather than sitting beside every name.
+ */
+function renderRowMenu(label, noun, items) {
+    return `<details class="ww-menu catalog-row-menu">
+        <summary aria-label="More actions for ${escapeHtml(noun)} ${escapeHtml(label)}" title="More actions">⋯</summary>
+        <div class="ww-menu-list" role="menu">${items.join('')}</div>
+    </details>`;
 }
 
 function formatAssetCount(count) {

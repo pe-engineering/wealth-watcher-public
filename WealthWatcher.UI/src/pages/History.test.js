@@ -128,6 +128,7 @@ globalThis.fetch = async (url) => {
 
 const { store } = await import('../store/store.js');
 const {
+    buildHistoryFinding,
     buildHistorySnapshot,
     getHistoryTrendPreference,
     HISTORY_TREND_STORAGE_KEY,
@@ -231,7 +232,7 @@ test('history cards escape category labels and reject invalid accent colors', as
 
         const markup = elements.get('history-grid').children.at(-1).innerHTML;
         assert.match(markup, /&lt;img src=x onerror=alert\(1\)&gt;/);
-        assert.match(markup, /--history-accent: #06b6d4/);
+        assert.match(markup, /--history-accent: #3a9fdc/);
         assert.doesNotMatch(markup, /<img|<script|javascript:/);
     } finally {
         historyResponses.clear();
@@ -276,21 +277,24 @@ test('history filters zero values at the data boundary while preserving aligned 
     assert.deepEqual(snapshot.categories.map(category => category.fullData), [[0], [25]]);
 });
 
-test('history persists Show trend and safely falls back when storage is unavailable', async () => {
+test('history persists the trend line switch and safely falls back when storage is unavailable', async () => {
     localStorageStore.clear();
     setHistoryTrendPreference(false);
 
     await loadHistoryView();
-    const trendButton = elements.get('history-trend-toggle');
-    assert.equal(trendButton.textContent, 'Show trend');
+    const trendSwitch = elements.get('history-trend-toggle');
+    assert.equal(trendSwitch.checked, false);
+    assert.equal(trendSwitch['aria-checked'], 'false');
 
-    await trendButton.dispatchEvent({ type: 'click' });
+    trendSwitch.checked = true;
+    await trendSwitch.dispatchEvent({ type: 'change' });
     assert.equal(localStorageStore.get(HISTORY_TREND_STORAGE_KEY), 'true');
-    assert.equal(trendButton.textContent, 'Hide trend');
+    assert.equal(trendSwitch.checked, true);
+    assert.equal(trendSwitch['aria-checked'], 'true');
 
     await loadHistoryView();
     assert.equal(getHistoryTrendPreference(), true);
-    assert.equal(trendButton.textContent, 'Hide trend');
+    assert.equal(trendSwitch.checked, true);
 
     const unavailableStorage = {
         getItem() {
@@ -342,4 +346,32 @@ test('history Asset Breakdown hides zero-only categories by default and shows th
 
     historyResponses.clear();
     store.state.generalSettings = {};
+});
+
+test('history title states the range finding and names the biggest movers', () => {
+    const visible = {
+        dates: ['2026-11-01', '2026-12-01'],
+        totalData: [1000, 1400],
+        categories: [
+            { label: 'Property', data: [500, 1000] },
+            { label: 'Investments', data: [400, 300] },
+            { label: 'Cash', data: [100, 100] }
+        ]
+    };
+
+    const rise = buildHistoryFinding(visible, '1M');
+    assert.equal(rise.title, 'Net worth rose {amount} over the past month');
+    assert.equal(rise.amount, 400);
+    assert.equal(rise.direction, 'up');
+    assert.equal(rise.detail, 'Property led the rise; Investments fell back.');
+
+    const fall = buildHistoryFinding({ ...visible, totalData: [1400, 1000] }, 'YTD');
+    assert.equal(fall.title, 'Net worth fell {amount} so far this year');
+    assert.equal(fall.amount, 400);
+
+    const flat = buildHistoryFinding({ dates: ['2026-11-01'], totalData: [500], categories: [] }, '1W');
+    assert.equal(flat.title, 'Net worth was unchanged over the past week');
+    assert.equal(flat.amount, null);
+
+    assert.equal(buildHistoryFinding({ dates: [], totalData: [], categories: [] }).title, 'Net worth over time');
 });

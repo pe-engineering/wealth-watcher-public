@@ -1,9 +1,14 @@
 export const UNCATEGORISED_LABEL = 'Uncategorised';
 
+// Default group hues from the v2 design palette. Index 0 is Income (a calm
+// neutral, so the source of the flow never competes with its destinations);
+// the next three are Bills, Savings and Spend. Red is deliberately absent:
+// it is reserved for losses and destructive actions. Users can still pick
+// any colour per group.
 export const BUDGET_GROUP_COLORS = Object.freeze([
-    '#06b6d4', '#ef4444', '#10b981', '#8b5cf6', '#f59e0b',
-    '#ec4899', '#14b8a6', '#84cc16', '#3b82f6', '#d946ef',
-    '#f43f5e', '#22c55e', '#0ea5e9', '#6366f1', '#f97316'
+    '#8d9aab', '#3a9fdc', '#22b48c', '#d9668f', '#cc8a24',
+    '#9479ea', '#e07b5a', '#4fd1c5', '#6f8fd8', '#b59a3a',
+    '#c45fd0', '#5fb3a0', '#d97a7a', '#7d8fa8', '#a8b84a'
 ]);
 
 export const BUDGET_GROUP_COLOR_SUGGESTION_THRESHOLD = 48;
@@ -15,14 +20,14 @@ export const BUDGET_CATEGORY_CONFIG = Object.freeze({
         label: 'Income',
         itemLabel: 'income item',
         namePlaceholder: 'e.g. Salary',
-        color: '#06b6d4',
+        color: '#8d9aab',
         action: 'addBudgetIncome'
     }),
     bills: Object.freeze({
         label: 'Bills',
         itemLabel: 'line item',
         namePlaceholder: 'e.g. Mortgage',
-        color: '#ef4444',
+        color: '#3a9fdc',
         action: 'addBudgetBills',
         role: 'bills'
     }),
@@ -30,7 +35,7 @@ export const BUDGET_CATEGORY_CONFIG = Object.freeze({
         label: 'Savings',
         itemLabel: 'line item',
         namePlaceholder: 'e.g. Emergency Fund',
-        color: '#10b981',
+        color: '#22b48c',
         action: 'addBudgetSavings',
         role: 'savings'
     }),
@@ -38,7 +43,7 @@ export const BUDGET_CATEGORY_CONFIG = Object.freeze({
         label: 'Spend',
         itemLabel: 'line item',
         namePlaceholder: 'e.g. Groceries',
-        color: '#8b5cf6',
+        color: '#d9668f',
         action: 'addBudgetSpend',
         role: 'spend'
     })

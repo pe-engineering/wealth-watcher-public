@@ -18,11 +18,13 @@ import { FEATURE_SETTINGS_KEY, normalizeFeatureSettings, applyFeatureVisibility 
 import { setupPwa } from './pwa.js';
 import { setupReleaseInfo } from './release.js';
 import { setupAssetCatalog } from './components/AssetCatalog.js';
+import { setupSettingsNav } from './components/SettingsNav.js';
 import { requestNotification } from './components/ConfirmationModal.js';
 import { showToast } from './components/Toast.js';
 import { createAuditLogController } from './components/AuditLog.js';
 import { parseJsonObject } from './utils/persistedSettings.js';
 import { getDemoBannerCollapsed, setDemoBannerCollapsed } from './utils/demoBannerPreference.js';
+import { applyChartTheme } from './utils/chartTheme.js';
 import {
     getAssetTypeaheadState,
     renderAssetTypeahead,
@@ -33,6 +35,7 @@ import {
 // runtime assets through the package lock instead of third-party CDNs.
 globalThis.Chart = Chart;
 globalThis.ChartDataLabels = ChartDataLabels;
+applyChartTheme(Chart);
 globalThis.flatpickr = flatpickr;
 
 function createBudgetLineId() {
@@ -217,27 +220,22 @@ function setupDemoModeUi(demoMode) {
     setupDemoFreshnessLifecycle();
 }
 
-// --- BOOT ANIMATION ---
+// --- BOOT SPLASH ---
+// A brief branded splash that covers first paint only. Each page renders its
+// own loading skeleton, so the splash never waits on data.
+const BOOT_SPLASH_MS = 350;
+
 function runBootSequence() {
-    const log = document.getElementById('boot-log');
+    const boot = document.getElementById('system-boot');
     const bar = document.getElementById('boot-bar');
-    const messages = ["Establishing secure uplink...", "Parsing asset vectors...", "Decrypting simulations...", "Syncing with orbital ledger...", "ACCESS GRANTED."];
-    let step = 0;
-    const interval = setInterval(() => {
-        if(step >= messages.length) {
-            clearInterval(interval);
-            setTimeout(() => {
-                const boot = document.getElementById('system-boot');
-                boot.style.opacity = '0';
-                setTimeout(() => boot.style.display = 'none', 800);
-            }, 500);
-            return;
-        }
-        log.innerHTML += `> ${messages[step]}<br>`;
-        log.scrollTop = log.scrollHeight;
-        bar.style.width = `${((step + 1) / messages.length) * 100}%`;
-        step++;
-    }, 200);
+    if (!boot) return;
+    requestAnimationFrame(() => {
+        if (bar) bar.style.width = '100%';
+    });
+    setTimeout(() => {
+        boot.style.opacity = '0';
+        setTimeout(() => { boot.style.display = 'none'; }, 250);
+    }, BOOT_SPLASH_MS);
 }
 
 // --- INIT ---
@@ -337,6 +335,7 @@ async function init() {
         setupFireFeatureSettings();
         setupBudgetSettings();
         setupMilestoneSettings();
+        setupSettingsNav();
         setupRouter();
         setupCurrencyInputs();
         initAllCollapsiblePanes();

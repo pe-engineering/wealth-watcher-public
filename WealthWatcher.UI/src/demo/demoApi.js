@@ -62,10 +62,10 @@ const DEFAULT_MARKET_HOURS = {
 };
 
 const CATEGORY_SEEDS = [
-    { Id: 'investments', Label: 'Investments', Color: '#22d3ee', DisplayOrder: 1, ClassificationValueId: 'kind-investments', AssetGroupId: 'group-investments', AssetGroupCode: 'investments' },
-    { Id: 'pensions', Label: 'Pensions', Color: '#a78bfa', DisplayOrder: 2, ClassificationValueId: 'kind-pensions', AssetGroupId: 'group-investments', AssetGroupCode: 'investments' },
-    { Id: 'property', Label: 'Property', Color: '#f59e0b', DisplayOrder: 3, ClassificationValueId: 'kind-property', AssetGroupId: 'group-property', AssetGroupCode: 'property' },
-    { Id: 'cash', Label: 'Cash', Color: '#34d399', DisplayOrder: 4, ClassificationValueId: 'kind-cash', AssetGroupId: 'group-cash', AssetGroupCode: 'cash' }
+    { Id: 'investments', Label: 'Investments', Color: '#22b48c', DisplayOrder: 1, ClassificationValueId: 'kind-investments', AssetGroupId: 'group-investments', AssetGroupCode: 'investments' },
+    { Id: 'pensions', Label: 'Pensions', Color: '#9479ea', DisplayOrder: 2, ClassificationValueId: 'kind-pensions', AssetGroupId: 'group-investments', AssetGroupCode: 'investments' },
+    { Id: 'property', Label: 'Property', Color: '#cc8a24', DisplayOrder: 3, ClassificationValueId: 'kind-property', AssetGroupId: 'group-property', AssetGroupCode: 'property' },
+    { Id: 'cash', Label: 'Cash', Color: '#3a9fdc', DisplayOrder: 4, ClassificationValueId: 'kind-cash', AssetGroupId: 'group-cash', AssetGroupCode: 'cash' }
 ];
 
 const DEMO_STORAGE_KEY = 'wealth-watcher:live-demo-ledger:v5';
@@ -641,9 +641,9 @@ function seedState({ budgetSettings = createDefaultBudgetSettings(), asOfDate = 
         {
             Id: 'group-investments', Key: 'asset-group', DisplayName: 'Asset Groups',
             Values: [
-                { Id: 'group-investments', Key: 'investments', DisplayName: 'Investments', Color: '#22d3ee', DisplayOrder: 1 },
-                { Id: 'group-property', Key: 'property', DisplayName: 'Property', Color: '#f59e0b', DisplayOrder: 2 },
-                { Id: 'group-cash', Key: 'cash', DisplayName: 'Cash', Color: '#34d399', DisplayOrder: 3 }
+                { Id: 'group-investments', Key: 'investments', DisplayName: 'Investments', Color: '#22b48c', DisplayOrder: 1 },
+                { Id: 'group-property', Key: 'property', DisplayName: 'Property', Color: '#cc8a24', DisplayOrder: 2 },
+                { Id: 'group-cash', Key: 'cash', DisplayName: 'Cash', Color: '#3a9fdc', DisplayOrder: 3 }
             ]
         },
         {
@@ -737,7 +737,7 @@ function seedState({ budgetSettings = createDefaultBudgetSettings(), asOfDate = 
     const historyStartDate = new Date(todayDate.getTime() - (DEMO_HISTORY_DAYS - 1) * DAY_MS);
     const historyStart = dateKey(historyStartDate);
     const observations = [];
-    // Completed months get 14 snapshots spread across their days. The current
+    // Completed months get 15 snapshots spread across their days. The current
     // month is sampled through today so the calendar never contains future data.
     // The first and last dates are always included so the rolling window remains
     // date-relative even when the month starts or ends between sample points.
@@ -763,7 +763,7 @@ function seedState({ budgetSettings = createDefaultBudgetSettings(), asOfDate = 
         const isCurrentMonth = monthStart.getUTCFullYear() === todayDate.getUTCFullYear()
             && monthStart.getUTCMonth() === todayDate.getUTCMonth();
         const maximumDay = isCurrentMonth ? todayDate.getUTCDate() : lastDay;
-        const observationCount = Math.min(14, maximumDay);
+        const observationCount = Math.min(15, maximumDay);
         const days = [...new Set(Array.from({ length: observationCount }, (_, index) => (
             observationCount === 1
                 ? 1

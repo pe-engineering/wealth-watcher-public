@@ -12,12 +12,12 @@ import {
 
 test('nearest group colour suggestions use the shared palette without overriding close matches', () => {
     assert.deepEqual(getNearestBudgetGroupColor('#ff0000'), {
-        color: '#ef4444',
-        distance: Math.sqrt((255 - 239) ** 2 + (0 - 68) ** 2 + (0 - 68) ** 2)
+        color: '#cc8a24',
+        distance: Math.sqrt((255 - 204) ** 2 + (0 - 138) ** 2 + (0 - 36) ** 2)
     });
-    assert.equal(getBudgetGroupColorSuggestion('#ef4444'), null);
-    assert.equal(getBudgetGroupColorSuggestion('#ef5050'), null);
-    assert.equal(getBudgetGroupColorSuggestion('#ffffff')?.color, '#d946ef');
+    assert.equal(getBudgetGroupColorSuggestion('#d97a7a'), null);
+    assert.equal(getBudgetGroupColorSuggestion('#dc8080'), null);
+    assert.equal(getBudgetGroupColorSuggestion('#ffffff')?.color, '#9479ea');
     assert.equal(getBudgetGroupColorSuggestion('not-a-colour'), null);
 });
 
@@ -34,8 +34,8 @@ test('legacy budget documents normalize to v2 groups and request migration', () 
     assert.equal(settings.groups.length, 4);
     assert.equal(settings.groups[0].name, 'Income');
     assert.equal(settings.groups[0].builtIn, true);
-    assert.equal(settings.groups[0].color, '#06b6d4');
-    assert.equal(settings.groups[1].color, '#ef4444');
+    assert.equal(settings.groups[0].color, '#8d9aab');
+    assert.equal(settings.groups[1].color, '#3a9fdc');
     assert.equal(settings.groups[1].items[0].category, 'Accommodation');
     assert.equal(isIncomeBudgetGroup(settings.groups[0]), true);
 });

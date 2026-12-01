@@ -66,11 +66,16 @@ const BUDGET_CADENCE_MONTHS = Object.freeze({
     '12m': 12
 });
 
-const BUDGET_COLORS = Object.freeze([
-    '#ef4444', '#f97316', '#ec4899', '#f59e0b', '#f43f5e',
-    '#10b981', '#14b8a6', '#84cc16', '#06b6d4', '#22c55e',
-    '#8b5cf6', '#3b82f6', '#d946ef', '#6366f1', '#0ea5e9'
-]);
+const BUDGET_COLORS = BUDGET_GROUP_COLORS;
+const UNALLOCATED_COLOR = '#4fd1c5';
+
+function formatWholePounds(value) {
+    return `£${Math.round(Math.abs(Number(value) || 0)).toLocaleString('en-GB')}`;
+}
+
+function formatShareOf(value, total) {
+    return total > 0 ? `${((Number(value) || 0) / total * 100).toFixed(1)}%` : '';
+}
 
 let currentChartView = { level: 'overview', groupId: null, category: null };
 
@@ -328,6 +333,8 @@ export function loadBudgetView(viewMode = null) {
                 if (action.type === 'category') return loadBudgetView({ groupId: action.groupId, category: action.category });
             }
         });
+        renderBudgetOverviewSummary(budgetSettings, totals);
+        renderBudgetBreakdown(flow, totals);
         return;
     }
 
@@ -469,6 +476,14 @@ function clearBudgetReadyState() {
     }
     const drilldowns = document.getElementById('budget-chart-drilldowns');
     if (drilldowns) drilldowns.innerHTML = '';
+    ['budget-figures', 'budget-split', 'budget-split-legend', 'budget-breakdown', 'budget-breakdown-crumbs'].forEach(id => {
+        const element = document.getElementById(id);
+        if (element) element.innerHTML = '';
+    });
+    const headline = document.getElementById('budget-headline');
+    if (headline) headline.textContent = 'Budget';
+    const assign = document.getElementById('budget-assign');
+    if (assign) assign.hidden = true;
     const flowList = document.getElementById('budget-flow-list');
     if (flowList) flowList.innerHTML = '';
     renderAccessibleChartData(document.getElementById('budget-chart-data'), {
@@ -542,9 +557,10 @@ function getBudgetFlowData(settings, view, totals) {
             }))
             .filter(row => row.value > 0 || settings.groups.some(group => group.name === row.label && group.items.length > 0));
         if (totals.unallocated > 0) rows.push({
-            label: 'Unallocated (Remaining)',
+            label: 'Unallocated',
             value: totals.unallocated,
-            color: 'rgba(255, 255, 255, 0.24)',
+            color: UNALLOCATED_COLOR,
+            unallocated: true,
             action: null
         });
         return {
@@ -630,9 +646,177 @@ function getBudgetFlowData(settings, view, totals) {
             ariaLabel: `Back to ${group.name} categories`
         },
         groupName: group.name,
+        categoryName: category,
         summary: `${group.name} · ${category}`,
         caption: 'Line items assigned to this category.'
     };
+}
+
+/**
+ * The page headline states the finding (how much income has no job yet) and
+ * the figures row and split bar under it show income, planned and the
+ * unassigned remainder at a glance.
+ */
+function renderBudgetOverviewSummary(settings, totals) {
+    const income = Number(totals.income) || 0;
+    const unallocated = Number(totals.unallocated) || 0;
+    const planned = income - unallocated;
+    const amountMarkup = value => `<span class="obfuscate-val">${escapeHtml(formatWholePounds(value))}</span>`;
+
+    const headline = document.getElementById('budget-headline');
+    if (headline) {
+        headline.innerHTML = unallocated > 0.005
+            ? `${amountMarkup(unallocated)} of this month's income has no job yet`
+            : unallocated < -0.005
+                ? `Your plan is ${amountMarkup(unallocated)} over this month's income`
+                : 'Every pound of this month\'s income has a job';
+    }
+
+    const groups = Array.isArray(settings?.groups) ? settings.groups : [];
+    const incomeGroup = groups.find(isIncomeBudgetGroup);
+    const sourceCount = incomeGroup?.items?.length || 0;
+    const figures = document.getElementById('budget-figures');
+    if (figures) {
+        const overBudget = unallocated < -0.005;
+        figures.innerHTML = `
+            <div class="budget-figure"><span>Income</span><strong class="ww-num obfuscate-val">${escapeHtml(formatWholePounds(income))}</strong><small>${sourceCount} source${sourceCount === 1 ? '' : 's'}</small></div>
+            <div class="budget-figure"><span>Planned out</span><strong class="ww-num obfuscate-val">${escapeHtml(formatWholePounds(planned))}</strong><small class="ww-num">${income > 0 ? `${escapeHtml(formatShareOf(planned, income))} of income` : 'No income yet'}</small></div>
+            <div class="budget-figure ${overBudget ? 'is-over' : 'is-unallocated'}"><span>${overBudget ? 'Over budget' : 'Unallocated'}</span><strong class="ww-num obfuscate-val">${escapeHtml(formatWholePounds(unallocated))}</strong><small class="ww-num">${overBudget ? 'more than your income' : income > 0 ? `${escapeHtml(formatShareOf(unallocated, income))} left to assign` : ''}</small></div>`;
+    }
+
+    const destinations = groups
+        .filter(group => !isIncomeBudgetGroup(group))
+        .map((group, index) => ({ group, value: totals.groupTotals?.[group.id] || 0, color: getBudgetGroupColor(group, index + 1) }))
+        .filter(entry => entry.value > 0);
+    const split = document.getElementById('budget-split');
+    if (split) {
+        const slices = destinations.map(entry => `<i style="flex: ${entry.value.toFixed(2)} 1 0; background: ${safeCssColor(entry.color)}" title="${escapeHtml(entry.group.name)}"></i>`);
+        if (unallocated > 0.005) slices.push(`<i class="is-unallocated" style="flex: ${unallocated.toFixed(2)} 1 0" title="Unallocated"></i>`);
+        split.innerHTML = slices.join('');
+        split.setAttribute?.('aria-label', `Income split: ${destinations.map(entry => `${entry.group.name} ${formatShareOf(entry.value, income)}`).join(', ')}${unallocated > 0.005 ? `, unallocated ${formatShareOf(unallocated, income)}` : ''}`);
+    }
+    const legend = document.getElementById('budget-split-legend');
+    if (legend) {
+        legend.innerHTML = destinations.map(entry => `<span><i class="ww-sw" style="background: ${safeCssColor(entry.color)}"></i>${escapeHtml(entry.group.name)}</span>`).join('')
+            + (unallocated > 0.005 ? '<span><i class="ww-sw budget-unallocated-swatch"></i>Unallocated</span>' : '');
+    }
+}
+
+/**
+ * Ranked list beside the flow: the same rows the Sankey draws, each with its
+ * share of income and a meter, and the same drill-down actions. On phones
+ * it stands in for the Sankey entirely.
+ */
+function renderBudgetBreakdown(flow, totals) {
+    const target = document.getElementById('budget-breakdown');
+    if (!target) return;
+    const income = Number(totals.income) || 0;
+    const overview = currentChartView.level === 'overview';
+
+    const title = document.getElementById('budget-breakdown-title');
+    if (title) {
+        title.innerHTML = overview
+            ? 'Breakdown'
+            : `${escapeHtml(flow.source?.label || 'Breakdown')} <span class="ww-num obfuscate-val">${escapeHtml(formatWholePounds(flow.source?.value))}</span>`;
+    }
+
+    const crumbs = document.getElementById('budget-breakdown-crumbs');
+    if (crumbs) {
+        crumbs.hidden = overview;
+        crumbs.innerHTML = overview
+            ? ''
+            : currentChartView.level === 'item'
+                ? `<button type="button" class="budget-breakdown-back" data-budget-breakdown-nav="back">&larr; ${escapeHtml(flow.groupName || 'Group')}</button>`
+                : '<button type="button" class="budget-breakdown-back" data-budget-breakdown-nav="all">&larr; All groups</button>';
+    }
+
+    const rows = flow.rows.filter(row => (Number(row.value) || 0) > 0 || row.action);
+    const max = Math.max(...rows.map(row => Number(row.value) || 0), 1);
+    target.innerHTML = rows.length
+        ? rows.map(row => {
+            const action = row.action;
+            const attributes = action?.type === 'group'
+                ? `data-budget-flow-action="group" data-budget-group="${escapeHtml(action.groupId)}"`
+                : action?.type === 'category'
+                    ? `data-budget-flow-action="category" data-budget-group="${escapeHtml(action.groupId)}" data-budget-category="${escapeHtml(action.category)}"`
+                    : '';
+            const color = row.unallocated ? UNALLOCATED_COLOR : safeCssColor(row.color);
+            const share = formatShareOf(row.value, income);
+            const inner = `<span class="budget-breakdown-name"><i class="ww-sw${row.unallocated ? ' budget-unallocated-swatch' : ''}" style="background: ${color}"></i>${escapeHtml(row.label)}</span>
+                <span class="budget-breakdown-value"><span class="ww-num obfuscate-val">${escapeHtml(formatter.format(Number(row.value) || 0))}</span>${share ? `<span class="budget-breakdown-share ww-num">${escapeHtml(share)}</span>` : ''}</span>
+                <span class="budget-breakdown-meter${row.unallocated ? ' is-unallocated' : ''}" aria-hidden="true"><i style="width: ${Math.max(((Number(row.value) || 0) / max) * 100, 1).toFixed(1)}%; background: ${color}"></i></span>`;
+            return attributes
+                ? `<button type="button" class="budget-breakdown-item is-interactive" ${attributes} aria-label="View ${escapeHtml(row.label)} breakdown">${inner}</button>`
+                : `<div class="budget-breakdown-item">${inner}</div>`;
+        }).join('')
+        : '<p class="budget-breakdown-empty">No amounts at this level.</p>';
+
+    if (target.dataset.bound !== 'true') {
+        target.dataset.bound = 'true';
+        target.addEventListener('click', event => {
+            const button = event.target?.closest?.('[data-budget-flow-action]');
+            if (!button) return;
+            if (button.dataset.budgetFlowAction === 'group') loadBudgetView({ groupId: button.dataset.budgetGroup });
+            if (button.dataset.budgetFlowAction === 'category') loadBudgetView({ groupId: button.dataset.budgetGroup, category: button.dataset.budgetCategory });
+        });
+    }
+    if (crumbs && crumbs.dataset.bound !== 'true') {
+        crumbs.dataset.bound = 'true';
+        crumbs.addEventListener('click', event => {
+            const button = event.target?.closest?.('[data-budget-breakdown-nav]');
+            if (!button) return;
+            if (button.dataset.budgetBreakdownNav === 'back') loadBudgetView({ groupId: currentChartView.groupId });
+            else loadBudgetView('overview');
+        });
+    }
+
+    const assign = document.getElementById('budget-assign');
+    if (assign) {
+        const unallocated = Number(totals.unallocated) || 0;
+        assign.hidden = !overview || unallocated <= 0.005;
+        const amount = document.getElementById('budget-assign-amount');
+        if (amount) amount.textContent = formatWholePounds(unallocated);
+        const button = assign.querySelector?.('[data-budget-assign]');
+        if (button) {
+            button.textContent = getBudgetAssignTargetGroup() && isSavingsBudgetGroup(getBudgetAssignTargetGroup()) ? 'Assign to savings' : 'Assign it';
+            if (button.dataset.bound !== 'true') {
+                button.dataset.bound = 'true';
+                button.addEventListener('click', event => {
+                    event.preventDefault?.();
+                    assignUnallocatedBudget();
+                });
+            }
+        }
+    }
+}
+
+function getBudgetAssignTargetGroup(settings = ensureBudgetSettings()) {
+    const groups = Array.isArray(settings?.groups) ? settings.groups : [];
+    return groups.find(group => !isIncomeBudgetGroup(group) && isSavingsBudgetGroup(group))
+        || groups.find(group => !isIncomeBudgetGroup(group))
+        || null;
+}
+
+/**
+ * "Assign" opens the add-line drawer on the Savings group (or the first
+ * spending group when there is no Savings group) with the unallocated amount
+ * pre-filled, so giving the remainder a job is one confirmation away.
+ */
+function assignUnallocatedBudget() {
+    const settings = ensureBudgetSettings();
+    const target = getBudgetAssignTargetGroup(settings);
+    if (!target) {
+        document.getElementById('budget-new-group-name')?.focus?.();
+        return false;
+    }
+    if (!openBudgetLineEditor(target.id)) return false;
+    const unallocated = getMonthlyBudgetTotals(settings).unallocated;
+    if (budgetLineEditorState && unallocated > 0) {
+        budgetLineEditorState.draft.amount = unallocated.toFixed(2);
+        renderBudgetLineEditorFields();
+        renderBudgetLineEditorPreview();
+    }
+    return true;
 }
 
 function renderBudgetDrilldownControls(flow) {
@@ -768,10 +952,33 @@ export function populateBudgetSettings() {
 function renderBudgetMigrationNote(settings) {
     const note = document.getElementById('budget-migration-note');
     if (!note) return;
-    note.hidden = settings.needsUpdate !== true;
-    note.textContent = settings.needsUpdate === true
-        ? 'This budget uses your historic layout. You can keep editing it now; saving will update it to the new group format.'
+    const needsUpdate = settings.needsUpdate === true;
+    note.hidden = !needsUpdate;
+    note.innerHTML = needsUpdate
+        ? '<span><strong>Older budget layout.</strong> Everything still works. Saving converts it to groups, which you can rename and reorder.</span><button type="button" class="action-btn" data-budget-convert>Convert and save</button>'
         : '';
+    if (note.dataset && note.dataset.bound !== 'true') {
+        note.dataset.bound = 'true';
+        note.addEventListener?.('click', event => {
+            if (!event.target?.closest?.('[data-budget-convert]')) return;
+            event.preventDefault?.();
+            // Saving always writes the v2 group document; that write is the
+            // migration acknowledgement.
+            scheduleBudgetSave({ title: 'Budget converted', message: 'Your budget now uses groups.' }, cloneBudgetSettings(ensureBudgetSettings()));
+        });
+    }
+}
+
+function renderBudgetActionMenu(label, items) {
+    return `<details class="ww-menu budget-action-menu">
+        <summary aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}">⋯</summary>
+        <div class="ww-menu-list" role="menu">${items.join('')}</div>
+    </details>`;
+}
+
+function getBudgetCadenceLabel(cadence) {
+    const value = String(cadence || 'monthly').toLowerCase();
+    return value === 'quarterly' ? 'Quarterly' : value === 'annually' ? 'Annually' : 'Monthly';
 }
 
 function safeBudgetId(value) {
@@ -827,13 +1034,18 @@ function renderBudgetItemRow(group, item) {
     const category = getBudgetItemCategory(item);
     const cadence = String(item.cadence || 'monthly');
     const assetName = isSavingsBudgetGroup(group) ? getSelectedAssetName(item.assetId) : '';
+    const isMonthly = getBudgetCadenceLabel(cadence) === 'Monthly';
+    const ids = `data-budget-group-id="${escapeHtml(group.id)}" data-budget-item-id="${escapeHtml(item.id)}"`;
     return `<tr class="budget-v2-item-row" data-budget-item-id="${escapeHtml(item.id)}">
-        <td data-label="Name"><span class="budget-v2-item-name"><strong>${escapeHtml(item.name)}</strong><small>${escapeHtml(category)}</small></span></td>
-        <td data-label="Amount" class="obfuscate-val">${escapeHtml(formatter.format(Number(item.amount) || 0))}</td>
-        <td data-label="Category">${escapeHtml(category)}</td>
-        <td data-label="Cadence">${escapeHtml(cadence[0].toUpperCase() + cadence.slice(1))}</td>
-        <td data-label="Forecast asset">${escapeHtml(assetName || (isSavingsBudgetGroup(group) ? 'Unallocated' : '—'))}</td>
-        <td class="budget-row-actions" data-label="Actions"><button type="button" class="action-btn budget-item-edit-button" data-budget-edit-item data-budget-group-id="${escapeHtml(group.id)}" data-budget-item-id="${escapeHtml(item.id)}" aria-label="Edit ${escapeHtml(itemLabel)}">Edit</button></td>
+        <td data-label="Item"><span class="budget-v2-item-name"><button type="button" class="budget-item-edit-button budget-item-name-button" data-budget-edit-item ${ids} aria-label="Edit ${escapeHtml(itemLabel)}">${escapeHtml(item.name)}</button><small>${escapeHtml(category)}</small></span></td>
+        <td data-label="Cadence" class="budget-col-cadence">${escapeHtml(getBudgetCadenceLabel(cadence))}</td>
+        <td data-label="Forecast asset" class="budget-col-asset">${escapeHtml(assetName || (isSavingsBudgetGroup(group) ? 'Unallocated' : '—'))}</td>
+        <td data-label="Monthly" class="budget-col-amount"><strong class="ww-num obfuscate-val">${escapeHtml(formatter.format(getMonthlyBudgetAmount(item)))}</strong>${isMonthly ? '' : `<small class="ww-num obfuscate-val">${escapeHtml(formatter.format(Number(item.amount) || 0))} ${escapeHtml(getBudgetCadenceLabel(cadence).toLowerCase())}</small>`}</td>
+        <td class="budget-row-actions" data-label="Actions">${renderBudgetActionMenu(`Actions for ${itemLabel}`, [
+            `<button type="button" role="menuitem" data-budget-edit-item ${ids}>Edit</button>`,
+            '<hr>',
+            `<button type="button" role="menuitem" class="is-danger" data-budget-delete-item ${ids}>Remove</button>`
+        ])}</td>
     </tr>`;
 }
 
@@ -844,20 +1056,33 @@ function renderBudgetGroup(group, index, totalGroups) {
     const canMoveUp = !income && index > 1;
     const canMoveDown = !income && index < totalGroups - 1;
     const groupColor = getBudgetGroupColor(group, index);
+    const groupTotal = getBudgetGroupTotal(group, getMonthlyBudgetAmount);
+    const incomeTotal = getMonthlyBudgetTotals(ensureBudgetSettings()).income;
+    const share = !income ? formatShareOf(groupTotal, incomeTotal) : '';
+    const groupName = escapeHtml(group.name);
+    const groupIdAttribute = `data-budget-group-id="${escapeHtml(group.id)}"`;
+    const menuItems = income
+        ? [`<button type="button" role="menuitem" data-budget-edit-group ${groupIdAttribute}>Rename or recolour</button>`]
+        : [
+            `<button type="button" role="menuitem" data-budget-edit-group ${groupIdAttribute}>Rename or recolour</button>`,
+            `<button type="button" role="menuitem" data-budget-group-move="up"${canMoveUp ? '' : ' disabled'} aria-label="Move ${groupName} up">Move up</button>`,
+            `<button type="button" role="menuitem" data-budget-group-move="down"${canMoveDown ? '' : ' disabled'} aria-label="Move ${groupName} down">Move down</button>`,
+            '<hr>',
+            `<button type="button" role="menuitem" class="is-danger" data-budget-remove-group aria-label="Remove ${groupName}">Remove group</button>`
+        ];
     return `<section class="budget-group-editor${collapsed ? ' is-collapsed' : ''}" data-budget-group-id="${escapeHtml(group.id)}">
-        <button type="button" class="budget-group-header" data-budget-toggle-group aria-expanded="${String(!collapsed)}" aria-controls="${groupContentId}">
-            <span class="budget-group-header-main"><span class="budget-group-color" aria-hidden="true" style="background: ${safeCssColor(groupColor)}"></span><span><strong>${escapeHtml(group.name)}</strong><small>${income ? 'Built-in group · cannot be deleted' : `${group.items.length} line item${group.items.length === 1 ? '' : 's'}`}</small></span></span>
-            <span class="budget-group-header-total"><span class="obfuscate-val">${escapeHtml(formatter.format(getBudgetGroupTotal(group, getMonthlyBudgetAmount)))}</span><span class="budget-group-chevron" aria-hidden="true">⌄</span></span>
-        </button>
+        <div class="budget-group-head">
+            <button type="button" class="budget-group-header" data-budget-toggle-group aria-expanded="${String(!collapsed)}" aria-controls="${groupContentId}">
+                <span class="budget-group-header-main"><span class="budget-group-color" aria-hidden="true" style="background: ${safeCssColor(groupColor)}"></span><span class="budget-group-title"><strong>${groupName}</strong><small>${group.items.length} item${group.items.length === 1 ? '' : 's'}</small></span>${income ? '<span class="budget-group-badge" title="Income is built in and cannot be removed">Built in</span>' : ''}</span>
+                <span class="budget-group-share ww-num">${share ? `${escapeHtml(share)} of income` : ''}</span>
+                <span class="budget-group-header-total"><span class="ww-num obfuscate-val">${escapeHtml(formatter.format(groupTotal))}</span><span class="budget-group-chevron" aria-hidden="true">⌄</span></span>
+            </button>
+            ${renderBudgetActionMenu(`Actions for ${group.name} group`, menuItems)}
+        </div>
         <div id="${groupContentId}" class="budget-group-content"${collapsed ? ' hidden' : ''}>
-            <div class="budget-group-toolbar">
-                ${income
-                    ? `<span class="budget-group-locked-note">Income is built in and cannot be removed. Add and edit its line items below.</span><div class="budget-group-actions"><button type="button" class="action-btn" data-budget-edit-group data-budget-group-id="${escapeHtml(group.id)}" aria-label="Edit ${escapeHtml(group.name)} group">Edit group</button></div>`
-                    : `<span class="budget-group-edit-summary"><span class="budget-group-edit-summary-label">Custom group</span><strong>${escapeHtml(group.name)}</strong></span>
-                    <div class="budget-group-actions"><button type="button" class="action-btn" data-budget-edit-group data-budget-group-id="${escapeHtml(group.id)}" aria-label="Edit ${escapeHtml(group.name)} group">Edit group</button><button type="button" class="action-btn" data-budget-group-move="up"${canMoveUp ? '' : ' disabled'} aria-label="Move ${escapeHtml(group.name)} up">Move up</button><button type="button" class="action-btn" data-budget-group-move="down"${canMoveDown ? '' : ' disabled'} aria-label="Move ${escapeHtml(group.name)} down">Move down</button><button type="button" class="action-btn danger-outline" data-budget-remove-group aria-label="Remove ${escapeHtml(group.name)}">Remove group</button></div>`}
-            </div>
-            <div class="table-container budget-v2-table-container"><table class="budget-table budget-v2-table"><thead><tr><th scope="col">Name</th><th scope="col">Amount (£)</th><th scope="col">Category</th><th scope="col">Cadence</th><th scope="col">Forecast asset</th><th scope="col">Actions</th></tr></thead><tbody>${group.items.length ? group.items.map(item => renderBudgetItemRow(group, item)).join('') : '<tr><td colspan="6" class="budget-group-empty">No line items yet. Add one to start planning this group.</td></tr>'}</tbody></table></div>
-            <div class="budget-group-item-actions"><button type="button" class="action-btn budget-add-item-action" data-budget-add-item data-budget-group-id="${escapeHtml(group.id)}">+ Add line item</button></div>
+            <div class="table-container budget-v2-table-container"><table class="budget-table budget-v2-table"><thead><tr><th scope="col">Item</th><th scope="col" class="budget-col-cadence">Cadence</th><th scope="col" class="budget-col-asset">Forecast asset</th><th scope="col" class="budget-col-amount">Monthly</th><th scope="col" class="budget-row-actions"><span class="sr-only">Actions</span></th></tr></thead><tbody>${group.items.length ? group.items.map(item => renderBudgetItemRow(group, item)).join('') : '<tr><td colspan="5" class="budget-group-empty">No line items yet. Add one to start planning this group.</td></tr>'}
+                <tr class="budget-add-row"><td colspan="5"><button type="button" class="budget-add-item-action" data-budget-add-item ${groupIdAttribute}>+ Add ${income ? 'income source' : 'line item'}</button></td></tr>
+            </tbody></table></div>
         </div>
     </section>`;
 }
@@ -884,8 +1109,8 @@ function renderBudgetGroups(settings) {
     syncCollapsedBudgetGroups(settings, target);
     target.innerHTML = `${settings.groups.map((group, index) => renderBudgetGroup(group, index, settings.groups.length)).join('')}
         <div class="budget-add-group-form">
-            <label><span>Add custom group</span><input id="budget-new-group-name" type="text" placeholder="e.g. Giving or Travel"></label>
-            <button type="button" class="action-btn" data-budget-add-group>Add group</button>
+            <label><span>New group</span><input id="budget-new-group-name" type="text" placeholder="e.g. Giving or Travel"></label>
+            <button type="button" class="action-btn primary" data-budget-add-group>+ Add group</button>
         </div>`;
 }
 
@@ -1527,6 +1752,22 @@ export function setupBudgetSettings() {
         setupAssetTypeahead(form, { emptyChoiceLabel: 'Unallocated', onChoose: chooseBudgetAsset });
         form.addEventListener('submit', event => event.preventDefault());
         form.addEventListener('click', async event => {
+            // Only one ⋯ menu stays open; choosing an item closes its menu.
+            const openingMenu = event.target?.closest?.('.ww-menu > summary')?.parentElement || null;
+            form.querySelectorAll?.('details.ww-menu[open]')?.forEach(menu => {
+                if (menu !== openingMenu) menu.open = false;
+            });
+            const deleteItemButton = event.target?.closest?.('[data-budget-delete-item]');
+            if (deleteItemButton) {
+                event.preventDefault();
+                // Removal reuses the line editor's two-step confirmation.
+                if (openBudgetLineEditor(deleteItemButton.dataset.budgetGroupId, deleteItemButton.dataset.budgetItemId) && budgetLineEditorState) {
+                    budgetLineEditorState.deleteArmed = true;
+                    renderBudgetLineEditorDeleteButton();
+                    document.getElementById('budget-line-editor-delete')?.focus?.();
+                }
+                return;
+            }
             const addGroupButton = event.target?.closest?.('[data-budget-add-group]');
             if (addGroupButton) {
                 event.preventDefault();
