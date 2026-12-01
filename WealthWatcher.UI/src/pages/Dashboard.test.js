@@ -51,9 +51,13 @@ const elements = new Map();
 let periodButtons = [];
 const documentListeners = new Map();
 
-// The headline figure renders pence in a <small>, so read its text content.
+// The headline figure renders as `£pounds<small>.pence</small>`. Match that
+// exact shape (rather than stripping arbitrary tags) so the assertion also
+// proves the markup and the test never sanitises HTML.
 function figureText(id) {
-    return String(elements.get(id)?.innerHTML || '').replace(/<[^>]*>/g, '');
+    const markup = String(elements.get(id)?.innerHTML || '');
+    const match = markup.match(/^([^<]*)<small>([^<]*)<\/small>$/);
+    return match ? match[1] + match[2] : markup;
 }
 
 function getOrCreateElement(id, tagName = 'div') {
