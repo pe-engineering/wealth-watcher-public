@@ -428,29 +428,12 @@ async function loadDashboardInternal() {
             latestSync = lastSync;
         }
 
-        let currentVal = 0;
-        let pastVal = 0;
-        let currentInvested = 0;
-        let pastInvested = 0;
-
         const currentPoint = data?.Current || history.at(-1);
-        currentVal = getCurrentAggregateValue(data);
-        currentInvested = Number(currentPoint?.Invested) || 0;
-        if (history.length > 0) {
-            if (firstValidDate) {
-                const pastEntry = history.find(h => h.Time === firstValidDate);
-                if (pastEntry) {
-                    pastVal = pastEntry.Value;
-                    pastInvested = pastEntry.Invested || 0;
-                } else {
-                    pastVal = history[0].Value;
-                    pastInvested = history[0].Invested || 0;
-                }
-            } else {
-                pastVal = history[0].Value;
-                pastInvested = history[0].Invested || 0;
-            }
-        }
+        const currentVal = getCurrentAggregateValue(data);
+        const pastEntry = firstValidDate
+            ? history.find(point => point.Time === firstValidDate) || history[0]
+            : history[0];
+        const pastVal = pastEntry ? pastEntry.Value : 0;
 
         globalTotal += currentVal;
         globalPast += pastVal;
@@ -459,13 +442,10 @@ async function loadDashboardInternal() {
         store.state.categories[catId] = (store.state.categories[catId] || 0) + currentVal;
 
         const delta = currentVal - pastVal;
-        const deltaInvested = currentInvested - pastInvested;
         const insightChildren = normalizeCode(cat.Id) === 'property'
-            ? buildPropertyInsightContributors(currentPoint, firstValidDate
-                ? history.find(point => point.Time === firstValidDate) || history[0]
-                : history[0], cat.Color)
+            ? buildPropertyInsightContributors(currentPoint, pastEntry, cat.Color)
             : [];
-        contributors.push({ name: cat.Label, delta: delta, deltaInvested: deltaInvested, currentVal: currentVal, color: cat.Color, insightChildren });
+        contributors.push({ name: cat.Label, delta: delta, currentVal: currentVal, color: cat.Color, insightChildren });
 
         const groupParts = getCategoryGroupParts(cat, data, assetGroupDescriptors);
         groupParts.forEach((part, index) => {
@@ -475,8 +455,6 @@ async function loadDashboardInternal() {
                 ? partHistory.find(point => point.Time === firstValidDate) || partHistory[0]
                 : partHistory[0];
             const partPastVal = Number(partPastEntry?.Value) || 0;
-            const partCurrentInvested = Number(part.current?.Invested ?? partHistory.at(-1)?.Invested) || 0;
-            const partPastInvested = Number(partPastEntry?.Invested) || 0;
             const partDelta = partCurrentVal - partPastVal;
             const partAssetGroup = part.descriptor || resolveAssetGroupDescriptor(cat, assetGroupDescriptors);
             assetGroupTotals.set(
@@ -1205,25 +1183,13 @@ function renderDashboardMovers(contributors, diff) {
     }
 
     explainerEl.innerHTML = `<ol class="dash-movers-items">${movers.map(mover => {
-        const reason = describeDashboardMover(mover);
+        const reason = mover.explanation;
         return `<li class="dash-mover">
             <span class="dash-mover-name"><i class="ww-sw" style="background: ${safeCssColor(mover.color, chartTheme.accent)}" aria-hidden="true"></i>${escapeHtml(mover.name)}</span>
             <b class="dash-mover-delta ww-num obfuscate-val ${mover.delta < 0 ? 'ww-down' : 'ww-up'}">${escapeHtml(formatSignedMoney(mover.delta, wholePoundFormatter))}</b>
             ${reason ? `<small class="obfuscate-val">${escapeHtml(reason)}</small>` : ''}
         </li>`;
     }).join('')}</ol>`;
-}
-
-/** One plain line explaining a mover: the property note, or market vs contributions. */
-function describeDashboardMover(mover) {
-    if (mover.explanation) return mover.explanation;
-    const invested = Number(mover.deltaInvested) || 0;
-    if (Math.abs(invested) < 0.5) return '';
-    const organic = mover.delta - invested;
-    const parts = [];
-    if (Math.abs(organic) >= 0.5) parts.push(`Market ${formatSignedMoney(organic, wholePoundFormatter)}`);
-    parts.push(`${invested > 0 ? 'Contributions' : 'Withdrawals'} ${formatSignedMoney(invested, wholePoundFormatter)}`);
-    return parts.join(' · ');
 }
 
 function renderDashboardAllocation(contributors, total) {
@@ -1283,7 +1249,6 @@ export function buildPropertyInsightContributors(currentPoint, pastPoint, color)
             contributors.push({
                 name: `${name} value`,
                 delta: valueDelta,
-                deltaInvested: 0,
                 color,
                 explanation: 'Change in the property’s gross value.'
             });
@@ -1292,7 +1257,6 @@ export function buildPropertyInsightContributors(currentPoint, pastPoint, color)
             contributors.push({
                 name: `${name} equity`,
                 delta: financingDelta,
-                deltaInvested: 0,
                 color: '#e2e8f0',
                 explanation: 'Equity gained or released through a change in the linked mortgage balance.'
             });
