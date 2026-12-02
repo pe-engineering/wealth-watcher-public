@@ -2,7 +2,12 @@
 
 All notable changes to this project will be documented here.
 
-The latest stable release is `v0.17.0`. Changes that have not yet been released are grouped under `Unreleased`.
+The latest stable release is `v0.18.0`. Changes that have not yet been released are grouped under `Unreleased`.
+
+## 0.18.0 - 2026-12-02
+
+- Dashboard: remove the misleading Market and Contributions split from What moved. It derived contributions from changes in integration-reported book cost, which is not cash contributed and counted entries without a book cost as zero, producing large phantom contributions and offsetting market losses. Property movers keep their explanatory notes.
+- No database migration or configuration change is required.
 
 ## 0.17.0 - 2026-12-01
 
